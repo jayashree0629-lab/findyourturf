@@ -1,4 +1,4 @@
-// Tournament registration: talks to the real backend (replaces the old Google Form link).
+// Tournament registration: talks to the backend registration API.
 // A team's last known answer is remembered on this device so the site can say "You are registered" right away; the
 // backend (POST /api/registrations/status) is asked for the up-to-date status when the form is opened.
 import { API_URL } from "./config";
