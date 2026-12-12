@@ -9,9 +9,9 @@ import {
 
 const ITEMS = [
   { path: "/", label: "Home", Icon: HomeIcon },
-  { path: "/turfs", label: "Book Turf", Icon: Calendar },
-  { path: "/tournaments", altPath: "/events", label: "Tournaments", Icon: Trophy },
-  { path: "/live", label: "Live Scores", Icon: PlayCircle },
+  { path: "/turfs", label: "Book", Icon: Calendar },
+  { path: "/tournaments", altPath: "/events", label: "Cups", Icon: Trophy },
+  { path: "/live", label: "Live", Icon: PlayCircle },
   { path: "/profile", label: "Profile", Icon: User },
 ];
 

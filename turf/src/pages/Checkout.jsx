@@ -533,7 +533,7 @@ export default function Checkout() {
                     alt={turf.name}
                     className="fyt-receipt-thumb"
                     onError={(event) => {
-                      event.currentTarget.src = "/cricket-turf.jpg";
+                      event.currentTarget.src = "/images/cricket-practice.webp";
                     }}
                   />
                   <div>
@@ -636,7 +636,7 @@ export default function Checkout() {
     return (
       <div style={{ marginTop: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontWeight: 700, fontSize: "0.9rem" }}>
-          <span>{meta.emoji}</span> {meta.title}
+          {meta.title}
         </div>
         <div style={{ display: "grid", gap: 8 }}>
           {items.map((s) => {
@@ -687,7 +687,7 @@ export default function Checkout() {
                     alt={turf.name}
                     className="fyt-cvc-img"
                     onError={(event) => {
-                      event.currentTarget.src = "/cricket-turf.jpg";
+                      event.currentTarget.src = "/images/cricket-practice.webp";
                     }}
                   />
                   <div className="fyt-cvc-info">
@@ -854,7 +854,7 @@ export default function Checkout() {
                 {equipItems.length > 0 && (
                   <div style={{ marginTop: 12 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontWeight: 700, fontSize: "0.9rem" }}>
-                      <span>🏏</span> Sports Equipment
+                      Sports Equipment
                     </div>
                     <div style={{ display: "grid", gap: 8 }}>
                       {equipItems.map((s) => {
@@ -988,7 +988,7 @@ export default function Checkout() {
                 {addonLines.map((l) => (
                   <div className="fyt-price-line" key={l.serviceId}>
                     <span>
-                      {ADDON_META[l.type]?.emoji} {l.name}
+                      {l.name}
                       {l.quantity > 1 ? ` ×${l.quantity}` : ""}
                     </span>
                     <strong>₹{l.lineTotal}</strong>
@@ -1011,7 +1011,7 @@ export default function Checkout() {
                   <div className="fyt-x-coupon-box">
                     {coupon ? (
                       <div className="fyt-x-coupon-applied">
-                        <span>🎉 {coupon.code} applied — you save ₹{price.discount}</span>
+                        <span>{coupon.code} applied — you save ₹{price.discount}</span>
                         <button type="button" className="fyt-x-btn-ghost" onClick={() => setCoupon(null)}>Remove</button>
                       </div>
                     ) : (

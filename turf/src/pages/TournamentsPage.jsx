@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   Trophy,
@@ -34,10 +34,16 @@ function formatDate(date) {
   });
 }
 
+function formatCurrency(amount) {
+  const value = Number(amount);
+  return `₹${Number.isFinite(value) ? value.toLocaleString("en-IN") : "0"}`;
+}
+
 export default function TournamentsPage() {
   const navigate = useNavigate();
   const [realEvents, setRealEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [selectedSport, setSelectedSport] = useState("ALL");
   const [searchQuery] = useState("");
   const [heroSlide, setHeroSlide] = useState(0);
@@ -45,11 +51,12 @@ export default function TournamentsPage() {
   async function loadEvents() {
     try {
       setLoading(true);
+      setError("");
       const data = await getEvents();
       setRealEvents(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Failed to load tournaments from API:", err);
-      setRealEvents([]);
+      setError(err.message || "Unable to load tournaments.");
     } finally {
       setLoading(false);
     }
@@ -166,8 +173,9 @@ export default function TournamentsPage() {
                 src={heroSlides[heroSlide]}
                 alt={featuredTournament.eventName}
                 className="fyt-thb-bg"
+                loading="lazy"
                 onError={(e) => {
-                  e.currentTarget.src = "/cricket-turf.jpg";
+                  e.currentTarget.src = "/images/cricket-practice.webp";
                 }}
               />
               <div className="fyt-thb-scrim" />
@@ -222,7 +230,7 @@ export default function TournamentsPage() {
                   onClick={() => setSelectedSport(sport)}
                 >
                   <span>
-                    {sport === "Cricket" ? "🏏" : sport === "Football" ? "⚽" : sport === "Badminton" ? "🏸" : "🏆"}
+                    {sport}
                   </span>
                   <span>{sport === "ALL" ? "All Sports" : sport}</span>
                 </button>
@@ -231,7 +239,7 @@ export default function TournamentsPage() {
 
             <div className="fyt-subfilter-bar">
               <div className="fyt-results-counter">
-                Showing <strong>{filteredTournaments.length}</strong> admin tournaments
+                Showing <strong>{filteredTournaments.length}</strong> tournaments
               </div>
             </div>
           </div>
@@ -246,6 +254,11 @@ export default function TournamentsPage() {
                   <EventCardSkeleton key={n} />
                 ))}
               </div>
+            ) : error ? (
+              <div className="fyt-events-error" role="alert">
+                <p>{error}</p>
+                <button type="button" onClick={loadEvents}>Retry</button>
+              </div>
             ) : filteredTournaments.length === 0 ? (
               <EmptyState
                 type="events"
@@ -258,6 +271,9 @@ export default function TournamentsPage() {
               <div className="fyt-grid-3">
                 {filteredTournaments.map((event, idx) => {
                   const displayImg = getEventImage(event, idx);
+                  const registrationDeadline = event.registrationDeadline
+                    ? formatDate(event.registrationDeadline)
+                    : "Deadline TBA";
 
                   return (
                     <article
@@ -281,14 +297,14 @@ export default function TournamentsPage() {
                           className="fyt-tsc-img"
                           loading="lazy"
                           onError={(e) => {
-                            e.currentTarget.src = "/cricket-turf.jpg";
+                            e.currentTarget.src = "/images/cricket-practice.webp";
                           }}
                         />
                         <div className="fyt-tsc-scrim" />
 
                         <div className="fyt-tsc-top-badges">
                           <span className="fyt-tsc-sport-badge">
-                            {event.sport === "Football" ? "⚽ Football" : event.sport === "Badminton" ? "🏸 Badminton" : "🏏 Cricket"}
+                            {event.sport || "Sport"}
                           </span>
 
                           <span className="fyt-tsc-locked-status-badge fyt-tsc-active-status">
@@ -299,7 +315,7 @@ export default function TournamentsPage() {
                         {event.firstPrize > 0 && (
                           <div className="fyt-tsc-prize-pill">
                             <Trophy size={13} />
-                            <span>1st Prize: ₹{event.firstPrize}</span>
+                            <span>1st Prize: {formatCurrency(event.firstPrize)}</span>
                           </div>
                         )}
                       </div>
@@ -318,23 +334,49 @@ export default function TournamentsPage() {
                         <div className="fyt-tsc-meta-row">
                           <div className="fyt-tsc-meta-item">
                             <MapPin size={13} />
-                            <span>{event.location || "Coimbatore"}</span>
+                            <span>Venue: {event.location || "TBA"}</span>
                           </div>
                           <div className="fyt-tsc-meta-item">
                             <Users size={13} />
-                            <span>{event.maxTeams || 16} Teams</span>
+                            <span>Team size: {event.teamSize || "TBA"}</span>
                           </div>
+                          <div className="fyt-tsc-meta-item">
+                            <CalendarDays size={13} />
+                            <span>Deadline: {registrationDeadline}</span>
+                          </div>
+                        </div>
+
+                        <div className="fyt-event-prize-grid" aria-label="Tournament prizes">
+                          {[
+                            ["1st prize", event.firstPrize],
+                            ["2nd prize", event.secondPrize],
+                            ["3rd prize", event.thirdPrize],
+                          ].map(([label, amount]) => (
+                            <div className="fyt-event-prize" key={label}>
+                              <span>{label}</span>
+                              <strong>{formatCurrency(amount)}</strong>
+                            </div>
+                          ))}
                         </div>
 
                         <div className="fyt-tsc-footer">
                           <div className="fyt-tsc-fee">
                             <span className="fyt-tsc-fee-label">Entry Fee</span>
                             <strong className="fyt-tsc-fee-val">
-                              {event.entryFee ? `₹${event.entryFee}` : "Free Entry"}
+                              {event.entryFee ? formatCurrency(event.entryFee) : "Free Entry"}
                             </strong>
                           </div>
 
+                          <Link
+                            className="fyt-event-details-link"
+                            to={`/tournaments/${event._id}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            View details
+                          </Link>
+
                           <button
+                            type="button"
                             className="fyt-btn-view-tourney"
                             disabled={!isRegistrationOpen(event.status)}
                             onClick={(e) => {

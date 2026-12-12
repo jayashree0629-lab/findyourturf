@@ -143,13 +143,13 @@ function LiveMatchCard({ match }) {
         <div className="fyt-mc-crease-line">
           {strikerName && (
             <span>
-              🏏 {strikerName}
+              {strikerName}
               {strikerRow ? ` ${strikerRow.runs} (${strikerRow.balls})` : ""} *
             </span>
           )}
           {bowlerName && (
             <span>
-              🎯 {bowlerName}
+              {bowlerName}
               {bowlerRow ? ` ${bowlerRow.wickets}-${bowlerRow.runsConceded}` : ""}
             </span>
           )}

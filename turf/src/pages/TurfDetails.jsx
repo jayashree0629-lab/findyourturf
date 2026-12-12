@@ -184,7 +184,7 @@ export default function TurfDetails() {
   const availCount = slots.filter((s) => s.available).length;
 
   const galleryImages = [getTurfImage(turf, 0), getTurfImage(turf, 1), getTurfImage(turf, 2)].map((src, i) =>
-    brokenImages.has(i) ? "/cricket-turf.jpg" : src
+    brokenImages.has(i) ? "/images/cricket-practice.webp" : src
   );
   const markImageBroken = (i) => setBrokenImages((prev) => (prev.has(i) ? prev : new Set(prev).add(i)));
   const facilities = turf.facilities && turf.facilities.length ? turf.facilities : [];
@@ -262,7 +262,7 @@ export default function TurfDetails() {
                       className={`fyt-td-thumb ${activeImageIndex === idx ? "active" : ""}`}
                       onClick={() => setActiveImageIndex(idx)}
                     >
-                      <img src={img} alt={`View ${idx + 1}`} onError={() => markImageBroken(idx)} />
+                      <img src={img} alt={`View ${idx + 1}`} loading="lazy" onError={() => markImageBroken(idx)} />
                     </button>
                   ))}
                 </div>

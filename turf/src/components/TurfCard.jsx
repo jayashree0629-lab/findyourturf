@@ -57,7 +57,7 @@ export default function TurfCard({ turf, index = 0, showSlots = true }) {
           alt={turf.name}
           className="fyt-tc-img"
           loading="lazy"
-          onError={() => setImageUrl("/cricket-turf.jpg")}
+          onError={() => setImageUrl("/images/evening-turf.webp")}
         />
         <div className="fyt-tc-gradient-scrim" />
 

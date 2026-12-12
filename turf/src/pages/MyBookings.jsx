@@ -121,7 +121,7 @@ function BookingCard({ b, cancelWindowHours, onCancel }) {
             alt=""
             loading="lazy"
             onError={(event) => {
-              event.currentTarget.src = "/cricket-turf.jpg";
+              event.currentTarget.src = "/images/cricket-practice.webp";
             }}
           />
           <div>

@@ -21,7 +21,6 @@ const navLinks = [
   { path: "/turfs", label: "Book Turf", icon: Calendar },
   { path: "/tournaments", label: "Tournaments", icon: Trophy, altPath: "/events" },
   { path: "/live", label: "Live Scores", icon: PlayCircle },
-  { path: "/community", label: "Community", altPaths: ["/players", "/chat", "/teams"] },
 ];
 
 function initials(name) {

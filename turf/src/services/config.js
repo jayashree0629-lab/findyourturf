@@ -6,7 +6,8 @@ function getBackendBaseUrl() {
 
   // Local `npm run dev` with no env file -> talk to the local backend.
   if (import.meta.env && import.meta.env.DEV) {
-    return "http://localhost:5000";
+    const hostname = typeof window === "undefined" ? "localhost" : window.location.hostname;
+    return `http://${hostname}:5000`;
   }
 
   // Production fallback if VITE_API_URL was not set at build time.

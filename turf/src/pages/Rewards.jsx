@@ -6,8 +6,6 @@ import EmptyState from "../components/EmptyState";
 import { useIdentity, useToast } from "../components/AppProviders";
 import { getRewardsSummary, redeemReward, getMyCoupons } from "../services/api";
 
-const TIER_STYLE = { Bronze: "🥉", Silver: "🥈", Gold: "🥇", Platinum: "💎" };
-
 function fmtDate(v) {
   return v ? new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
 }
@@ -102,7 +100,7 @@ export default function Rewards() {
                   <div className="fyt-x-points-label">Your points</div>
                   <div className="fyt-x-points-num">{summary.points}</div>
                 </div>
-                <span className="fyt-x-tier-pill">{TIER_STYLE[tier.name]} {tier.name}</span>
+                <span className="fyt-x-tier-pill">{tier.name}</span>
               </div>
               <div className="fyt-x-progress" aria-hidden="true"><i style={{ width: `${progress}%` }} /></div>
               <div className="fyt-x-points-label" style={{ marginTop: 8, position: "relative", zIndex: 1 }}>
@@ -169,7 +167,6 @@ export default function Rewards() {
               <div className="fyt-x-row" style={{ alignItems: "stretch" }}>
                 {summary.tiers.map((t) => (
                   <div key={t.name} className="fyt-x-card" style={{ flex: "1 1 130px", textAlign: "center", padding: 14, borderColor: t.name === tier.name ? "var(--primary)" : undefined }}>
-                    <div style={{ fontSize: 24 }}>{TIER_STYLE[t.name]}</div>
                     <strong>{t.name}</strong>
                     <div className="fyt-x-muted">{t.min}+ pts</div>
                   </div>
