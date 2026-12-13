@@ -262,6 +262,26 @@ export function IconArrowLeft({ size = 16, className = "" }) {
   );
 }
 
+export function IconSwitch({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M16 3l4 4-4 4" />
+      <path d="M4 7h16" />
+      <path d="m8 21-4-4 4-4" />
+      <path d="M20 17H4" />
+    </svg>
+  );
+}
+
+export function IconUndo({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M3 7v6h6" />
+      <path d="M4 13a8 8 0 1 0 2-5.3L3 10" />
+    </svg>
+  );
+}
+
 export function IconSparkles({ size = 16, className = "" }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className}>

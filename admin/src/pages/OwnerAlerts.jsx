@@ -99,7 +99,7 @@ export default function OwnerAlerts({ onCountChange }) {
   };
 
   return (
-    <div style={{ padding: 20 }}>
+    <div className="owner-alerts-page" style={{ padding: 20 }}>
       <PageHeader title="Owner alerts" subtitle="Booking updates for each turf owner — new bookings, cancellations and split payments.">
         {pending > 0 && <button className="btn btn-outline" onClick={markAll}>Mark all as sent</button>}
         <button className="btn btn-outline" onClick={load} disabled={loading}><IconRefresh size={16} /> Refresh</button>
@@ -121,7 +121,7 @@ export default function OwnerAlerts({ onCountChange }) {
       </div>
 
       {loading ? (
-        <div className="card" style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading alerts…</div>
+        <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading alerts…</div>
       ) : alerts.length === 0 ? (
         <div className="card">
           <EmptyBox icon={IconBell} title={status === "Pending" ? "Nothing to send" : "No alerts here"} text="New booking updates will appear here automatically." />
@@ -143,15 +143,15 @@ export default function OwnerAlerts({ onCountChange }) {
                   </div>
                 </div>
 
-                <pre style={{ margin: 0, padding: 12, background: "#f8fafc", border: "1px solid #eef0f4", borderRadius: 10, whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 13, lineHeight: 1.55, color: "#334155" }}>
+                <pre style={{ margin: 0, padding: 12, background: "var(--bg-app)", border: "1px solid var(--border-subtle)", borderRadius: 10, whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 13, lineHeight: 1.55, color: "var(--text-secondary)" }}>
                   {a.message}
                 </pre>
 
                 <div style={{ fontSize: 13 }}>
                   {a.hasOwner ? (
-                    <>To <strong>{a.ownerName}</strong> · <a href={`tel:+91${a.ownerPhone}`} style={{ color: "#2563eb" }}><IconPhone size={12} /> +91 {a.ownerPhone}</a></>
+                    <>To <strong>{a.ownerName}</strong> · <a href={`tel:+91${a.ownerPhone}`} style={{ color: "var(--color-primary)" }}><IconPhone size={12} /> +91 {a.ownerPhone}</a></>
                   ) : (
-                    <span style={{ color: "#b45309" }}>No owner contact set for this turf — add it under Turfs &amp; owners.</span>
+                    <span style={{ color: "var(--color-amber-text)" }}>No owner contact set for this turf — add it under Turfs &amp; owners.</span>
                   )}
                 </div>
 

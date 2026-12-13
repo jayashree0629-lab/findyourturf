@@ -20,12 +20,8 @@ export function FlashBanner({ flash, onDismiss }) {
   if (!flash) return null;
   return (
     <div
-      className={`alert-banner ${flash.type === "error" ? "error" : ""}`}
-      style={
-        flash.type === "error"
-          ? { marginBottom: 12 }
-          : { marginBottom: 12, background: "#ecfdf5", color: "#047857" }
-      }
+      className={`alert-banner ${flash.type === "error" ? "error" : "success"}`}
+      style={{ marginBottom: 12 }}
       role={flash.type === "error" ? "alert" : "status"}
     >
       <span>{flash.message}</span>
@@ -52,7 +48,7 @@ export function PageHeader({ title, subtitle, children }) {
     >
       <div>
         <h2 style={{ margin: 0 }}>{title}</h2>
-        {subtitle && <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13, maxWidth: 640 }}>{subtitle}</p>}
+        {subtitle && <p style={{ margin: "4px 0 0", color: "var(--text-secondary)", fontSize: 13, maxWidth: 640 }}>{subtitle}</p>}
       </div>
       {children && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{children}</div>}
     </div>
@@ -60,11 +56,11 @@ export function PageHeader({ title, subtitle, children }) {
 }
 
 const TONES = {
-  green: { background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" },
-  amber: { background: "#fffbeb", color: "#b45309", borderColor: "#fde68a" },
-  red: { background: "#fef2f2", color: "#b91c1c", borderColor: "#fecaca" },
-  blue: { background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" },
-  slate: { background: "#f1f5f9", color: "#475569", borderColor: "#e2e8f0" },
+  green: { background: "var(--color-emerald-subtle)", color: "var(--color-emerald)", borderColor: "var(--border-default)" },
+  amber: { background: "var(--color-amber-subtle)", color: "var(--color-amber-text)", borderColor: "var(--border-default)" },
+  red: { background: "var(--color-coral-subtle)", color: "var(--color-coral)", borderColor: "var(--border-default)" },
+  blue: { background: "var(--color-indigo-subtle)", color: "var(--color-indigo)", borderColor: "var(--border-default)" },
+  slate: { background: "var(--bg-subtle)", color: "var(--text-secondary)", borderColor: "var(--border-subtle)" },
 };
 
 export function Pill({ tone = "slate", children }) {
@@ -90,7 +86,7 @@ export function Pill({ tone = "slate", children }) {
 
 export function EmptyBox({ icon: Icon, title, text }) {
   return (
-    <div style={{ padding: 40, textAlign: "center", color: "#666" }}>
+    <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>
       {Icon && (
         <span style={{ opacity: 0.4, display: "inline-flex" }}>
           <Icon size={38} />
@@ -106,7 +102,7 @@ export function ConfirmModal({ isOpen, title, message, confirmLabel = "Confirm",
   return (
     <Modal isOpen={isOpen} onClose={busy ? () => {} : onClose} title={title} maxWidth="440px">
       <div className="modal-body">
-        <p style={{ margin: 0, color: "#475569", lineHeight: 1.6 }}>{message}</p>
+        <p style={{ margin: 0, color: "var(--text-secondary)", lineHeight: 1.6 }}>{message}</p>
       </div>
       <div className="modal-footer">
         <button className="btn btn-secondary" onClick={onClose} disabled={busy}>

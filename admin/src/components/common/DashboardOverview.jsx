@@ -10,6 +10,7 @@ import {
   IconLive,
 } from "./Icons";
 import { Pill, formatDate, money } from "./adminUi";
+import SmartImage from "./SmartImage";
 
 function Kpi({ icon: Icon, label, value, hint, tone, onClick }) {
   const Tag = onClick ? "button" : "div";
@@ -35,7 +36,7 @@ function SalesBars({ week }) {
         return (
           <div key={d.date} className="dash-bar" title={`${d.date}: ${money(d.revenue)} from ${d.bookings} bookings`}>
             <span className="dash-bar-val">{d.revenue > 0 ? money(d.revenue) : ""}</span>
-            <div className="dash-bar-fill" style={{ height: `${h}%`, opacity: d.revenue > 0 ? 1 : 0.35 }} />
+            <div className={`dash-bar-fill ${d.revenue === max ? "is-highest" : ""} ${d.revenue <= 0 ? "is-zero" : ""}`} style={{ height: d.revenue > 0 ? `${h}%` : "3px" }} />
             <span className="dash-bar-day">{day}</span>
           </div>
         );
@@ -62,7 +63,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
     );
   }
   if (!data) {
-    return <div className="card" style={{ padding: 28, color: "#94a3b8" }}>Loading your dashboard…</div>;
+    return <div className="card" style={{ padding: 28, color: "var(--text-muted)" }}>Loading your dashboard…</div>;
   }
 
   const { bookings, revenue, week, topTurfs, visitors, community, pending, upcoming, owners } = data;
@@ -108,17 +109,26 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
   return (
     <div className="dash">
       <div className="dash-welcome">
+        <SmartImage
+          src="/images/hero-pitch.webp"
+          fallback="/images/evening-turf.webp"
+          fallbackLabel="FindYourTurf pitch"
+          alt=""
+          eager
+          wrapperClassName="dash-welcome-photo"
+        />
         <div>
+          <span className="dash-live-chip"><span />Live overview</span>
           <h2>{greet}{adminName ? `, ${adminName.split(" ")[0]}` : ""}</h2>
           <p>{today} · here's how your turfs are doing.</p>
         </div>
       </div>
 
       <div className="dash-kpis">
-        <Kpi icon={IconTicket} tone="#2563eb" label="Today's games" value={bookings.today} hint={`${bookings.upcoming} upcoming in total`} onClick={() => onNavigate("bookings", "Today")} />
-        <Kpi icon={IconAlertCircle} tone="#d97706" label="Payments pending" value={money(pending.amount)} hint={pending.count ? `${pending.count} booking${pending.count === 1 ? "" : "s"} to collect` : "Nothing pending"} onClick={() => onNavigate("bookings", "Pending")} />
-        <Kpi icon={IconAward} tone="#059669" label="Revenue" value={money(revenue.total)} hint={`${money(revenue.discountsGiven)} given as discounts`} onClick={() => onNavigate("bookings", "All")} />
-        <Kpi icon={IconUsers} tone="#7c3aed" label="Players" value={visitors.total} hint={`+${visitors.thisWeek} this week`} onClick={() => onNavigate("visitors")} />
+        <Kpi icon={IconTicket} tone="var(--color-info)" label="Today's games" value={bookings.today} hint={`${bookings.upcoming} upcoming in total`} onClick={() => onNavigate("bookings", "Today")} />
+        <Kpi icon={IconAlertCircle} tone="var(--color-amber)" label="Payments pending" value={money(pending.amount)} hint={pending.count ? `${pending.count} booking${pending.count === 1 ? "" : "s"} to collect` : "Nothing pending"} onClick={() => onNavigate("bookings", "Pending")} />
+        <Kpi icon={IconAward} tone="var(--color-primary)" label="Revenue" value={money(revenue.total)} hint={`${money(revenue.discountsGiven)} given as discounts`} onClick={() => onNavigate("bookings", "All")} />
+        <Kpi icon={IconUsers} tone="var(--color-violet)" label="Players" value={visitors.total} hint={`+${visitors.thisWeek} this week`} onClick={() => onNavigate("visitors")} />
       </div>
 
       <div className="dash-grid">
@@ -159,7 +169,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
         </section>
       </div>
 
-      <section className="card dash-card" style={{ marginTop: 16 }}>
+      <section className="card dash-card dash-upcoming">
         <div className="dash-card-head">
           <h3>Upcoming games</h3>
           <button className="btn btn-outline btn-sm" onClick={() => onNavigate("bookings", "Upcoming")}>All bookings</button>

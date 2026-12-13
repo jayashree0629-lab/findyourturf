@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { socket } from "../services/socket";
-import { IconArrowLeft } from "../components/common/Icons";
+import { IconArrowLeft, IconSwitch, IconUndo } from "../components/common/Icons";
 import Modal from "../components/common/Modal";
 import {
   getLiveMatchDetails,
@@ -39,13 +39,13 @@ function ballStyle(symRaw) {
   const base = {
     minWidth: 30, height: 30, padding: "0 6px", borderRadius: 15, display: "inline-flex",
     alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800,
-    background: "#eef2f7", color: "#334155",
+    background: "var(--bg-subtle)", color: "var(--text-secondary)",
   };
-  if (/w/i.test(sym) && /^\d*\+?w$/i.test(sym)) return { ...base, background: "#e11d48", color: "#fff" };
-  if (/^(wd|nb)/i.test(sym)) return { ...base, background: "#fef3c7", color: "#92400e" };
-  if (/b$/i.test(sym)) return { ...base, background: "#dbeafe", color: "#1e40af" };
-  if (sym === "6") return { ...base, background: "#16a34a", color: "#fff" };
-  if (sym === "4") return { ...base, background: "#2563eb", color: "#fff" };
+  if (/w/i.test(sym) && /^\d*\+?w$/i.test(sym)) return { ...base, background: "var(--color-danger)", color: "var(--text-white)" };
+  if (/^(wd|nb)/i.test(sym)) return { ...base, background: "var(--color-amber-subtle)", color: "var(--color-amber-text)" };
+  if (/b$/i.test(sym)) return { ...base, background: "var(--color-indigo-subtle)", color: "var(--color-info)" };
+  if (sym === "6") return { ...base, background: "var(--color-primary)", color: "var(--text-white)" };
+  if (sym === "4") return { ...base, background: "var(--color-primary)", color: "var(--text-white)" };
   return base;
 }
 
@@ -88,7 +88,7 @@ function InningsTables({ title, inn, strikerId, nonStrikerId, showCrease }) {
   const fow = inn.fallOfWickets || [];
   return (
     <div className="card" style={{ marginBottom: 16, padding: 0, overflow: "hidden" }}>
-      <div style={{ background: "#334155", color: "#fff", padding: "10px 16px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, fontWeight: 700 }}>
+      <div style={{ background: "var(--text-secondary)", color: "var(--text-white)", padding: "10px 16px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, fontWeight: 700 }}>
         <span>{title}</span>
         <span>{inn.runs || 0}-{inn.wickets || 0} ({oversText(inn.legalBalls)} Ov) · RR {crrOf(inn.runs, inn.legalBalls)}</span>
       </div>
@@ -100,7 +100,7 @@ function InningsTables({ title, inn, strikerId, nonStrikerId, showCrease }) {
           </thead>
           <tbody>
             {batting.length === 0 && (
-              <tr><td colSpan={5} style={{ color: "#94a3b8" }}>No batters recorded yet.</td></tr>
+              <tr><td colSpan={5} style={{ color: "var(--text-muted)" }}>No batters recorded yet.</td></tr>
             )}
             {batting.map((b) => {
               const atCrease = showCrease && !b.isOut && (String(b.playerId) === String(strikerId) || String(b.playerId) === String(nonStrikerId));
@@ -108,7 +108,7 @@ function InningsTables({ title, inn, strikerId, nonStrikerId, showCrease }) {
                 <tr key={b.playerId}>
                   <td>
                     <strong>{b.name}{String(b.playerId) === String(strikerId) && !b.isOut && showCrease ? " ★" : ""}</strong>
-                    <div style={{ fontSize: 11, color: "#64748b" }}>
+                    <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>
                       {b.isOut ? b.dismissalText || "out" : atCrease ? "batting" : "not out"}
                     </div>
                   </td>
@@ -121,7 +121,7 @@ function InningsTables({ title, inn, strikerId, nonStrikerId, showCrease }) {
             })}
             <tr>
               <td><strong>Extras</strong></td>
-              <td colSpan={4}>{inn.extras || 0} <span style={{ color: "#64748b", fontSize: 12 }}>({extrasLine(inn)})</span></td>
+              <td colSpan={4}>{inn.extras || 0} <span style={{ color: "var(--text-secondary)", fontSize: 12 }}>({extrasLine(inn)})</span></td>
             </tr>
           </tbody>
         </table>
@@ -134,7 +134,7 @@ function InningsTables({ title, inn, strikerId, nonStrikerId, showCrease }) {
           </thead>
           <tbody>
             {bowling.length === 0 && (
-              <tr><td colSpan={8} style={{ color: "#94a3b8" }}>No bowlers recorded yet.</td></tr>
+              <tr><td colSpan={8} style={{ color: "var(--text-muted)" }}>No bowlers recorded yet.</td></tr>
             )}
             {bowling.map((w) => (
               <tr key={w.playerId}>
@@ -153,7 +153,7 @@ function InningsTables({ title, inn, strikerId, nonStrikerId, showCrease }) {
       </div>
 
       {fow.length > 0 && (
-        <div style={{ padding: "10px 16px", fontSize: 12, color: "#475569", borderTop: "1px solid var(--border-subtle)" }}>
+        <div style={{ padding: "10px 16px", fontSize: 12, color: "var(--text-secondary)", borderTop: "1px solid var(--border-subtle)" }}>
           <strong>Fall of wickets: </strong>
           {fow.map((f) => `${f.runs}-${f.wicketNumber}${f.playerOutName ? ` (${f.playerOutName}, ${f.oversDisplay} ov)` : ""}`).join(" · ")}
         </div>
@@ -171,7 +171,7 @@ function ArchivedTables({ title, card }) {
   const eb = card.extrasBreakdown || {};
   return (
     <div className="card" style={{ marginBottom: 16, padding: 0, overflow: "hidden" }}>
-      <div style={{ background: "#334155", color: "#fff", padding: "10px 16px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, fontWeight: 700 }}>
+      <div style={{ background: "var(--text-secondary)", color: "var(--text-white)", padding: "10px 16px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, fontWeight: 700 }}>
         <span>{title}</span>
         <span>{card.runs || 0}-{card.wickets || 0} ({card.oversDisplay || "0.0"} Ov)</span>
       </div>
@@ -183,13 +183,13 @@ function ArchivedTables({ title, card }) {
           </thead>
           <tbody>
             {batting.length === 0 && (
-              <tr><td colSpan={5} style={{ color: "#94a3b8" }}>No batters recorded.</td></tr>
+              <tr><td colSpan={5} style={{ color: "var(--text-muted)" }}>No batters recorded.</td></tr>
             )}
             {batting.map((b, i) => (
               <tr key={i}>
                 <td>
                   <strong>{b.playerName}</strong>
-                  <div style={{ fontSize: 11, color: "#64748b" }}>{b.dismissal || "not out"}</div>
+                  <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>{b.dismissal || "not out"}</div>
                 </td>
                 <td>{b.runs}({b.balls})</td>
                 <td>{b.fours}</td>
@@ -201,7 +201,7 @@ function ArchivedTables({ title, card }) {
               <td><strong>Extras</strong></td>
               <td colSpan={4}>
                 {card.extras || 0}{" "}
-                <span style={{ color: "#64748b", fontSize: 12 }}>
+                <span style={{ color: "var(--text-secondary)", fontSize: 12 }}>
                   (Wd {eb.wides || 0} · NB {eb.noBalls || 0} · B {eb.byes || 0} · LB {eb.legByes || 0})
                 </span>
               </td>
@@ -217,7 +217,7 @@ function ArchivedTables({ title, card }) {
           </thead>
           <tbody>
             {bowling.length === 0 && (
-              <tr><td colSpan={8} style={{ color: "#94a3b8" }}>No bowlers recorded.</td></tr>
+              <tr><td colSpan={8} style={{ color: "var(--text-muted)" }}>No bowlers recorded.</td></tr>
             )}
             {bowling.map((w, i) => (
               <tr key={i}>
@@ -236,7 +236,7 @@ function ArchivedTables({ title, card }) {
       </div>
 
       {fow.length > 0 && (
-        <div style={{ padding: "10px 16px", fontSize: 12, color: "#475569", borderTop: "1px solid var(--border-subtle)" }}>
+        <div style={{ padding: "10px 16px", fontSize: 12, color: "var(--text-secondary)", borderTop: "1px solid var(--border-subtle)" }}>
           <strong>Fall of wickets: </strong>
           {fow.map((f) => `${f.runs}-${f.wicketNumber}${f.playerOutName ? ` (${f.playerOutName}, ${f.oversDisplay} ov)` : ""}`).join(" · ")}
         </div>
@@ -465,7 +465,7 @@ export default function LiveScoringConsole() {
     const teamBName = match.teamB?.nameSnapshot || match.teamB?.shortNameSnapshot || "Team B";
 
     return (
-      <div style={{ padding: 20, maxWidth: 780, margin: "0 auto" }}>
+      <div className="live-scoring-console" style={{ padding: 20, maxWidth: 780, margin: "0 auto" }}>
         <button className="btn btn-outline" onClick={() => navigate(-1)} style={{ marginBottom: 16 }}>
           <IconArrowLeft size={16} /> Back to Matches
         </button>
@@ -479,16 +479,16 @@ export default function LiveScoringConsole() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <h3 style={{ margin: 0 }}>{match.matchName}</h3>
-            <span className="filter-pill active" style={{ backgroundColor: "#64748b", color: "#fff", border: "none" }}>
+            <span className="filter-pill active" style={{ backgroundColor: "var(--text-secondary)", color: "var(--text-white)", border: "none" }}>
               COMPLETED
             </span>
           </div>
-          <div style={{ fontSize: 13, color: "#64748b", marginTop: 6 }}>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 6 }}>
             {match.format} · {match.overs} Overs{match.venueSnapshot ? ` · ${match.venueSnapshot}` : ""}
           </div>
         </div>
 
-        <div className="card" style={{ marginBottom: 16, background: "#eef8f0", color: "#157f3b", fontWeight: 700, textAlign: "center" }}>
+        <div className="card" style={{ marginBottom: 16, background: "var(--color-emerald-subtle)", color: "var(--color-primary-hover)", fontWeight: 700, textAlign: "center" }}>
           {match.resultText || (match.winner ? `${match.winner} won` : "Match completed")}
         </div>
 
@@ -564,7 +564,7 @@ export default function LiveScoringConsole() {
   };
 
   return (
-    <div style={{ padding: 20, maxWidth: 780, margin: "0 auto" }}>
+    <div className="live-scoring-console" style={{ padding: 20, maxWidth: 780, margin: "0 auto" }}>
       <button className="btn btn-outline" onClick={() => navigate(-1)} style={{ marginBottom: 16 }}>
         <IconArrowLeft size={16} /> Back to Matches
       </button>
@@ -585,7 +585,7 @@ export default function LiveScoringConsole() {
           <h3 style={{ margin: 0 }}>{match.matchName}</h3>
           <span
             className="filter-pill active"
-            style={{ backgroundColor: status === "LIVE" ? "#f43f5e" : "#64748b", color: "#fff", border: "none" }}
+            style={{ backgroundColor: status === "LIVE" ? "var(--color-danger)" : "var(--text-secondary)", color: "var(--text-white)", border: "none" }}
           >
             {status}
           </span>
@@ -598,11 +598,11 @@ export default function LiveScoringConsole() {
               <div style={{ fontSize: 42, fontWeight: 800, lineHeight: 1 }}>
                 {d.first.runs || 0}/{d.first.wickets || 0}
               </div>
-              <div style={{ fontSize: 18, color: "#475569" }}>
+              <div style={{ fontSize: 18, color: "var(--text-secondary)" }}>
                 ({oversText(d.first.legalBalls)} / {match.overs} ov)
               </div>
             </div>
-            <div style={{ fontSize: 13, color: "#64748b", marginTop: 6 }}>
+            <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 6 }}>
               {d.firstTeamName} · 1st innings complete · CRR {crrOf(d.first.runs, d.first.legalBalls)} · Extras {d.first.extras || 0}
             </div>
           </>
@@ -612,11 +612,11 @@ export default function LiveScoringConsole() {
               <div style={{ fontSize: 42, fontWeight: 800, lineHeight: 1 }}>
                 {d.inn.runs || 0}/{d.inn.wickets || 0}
               </div>
-              <div style={{ fontSize: 18, color: "#475569" }}>
+              <div style={{ fontSize: 18, color: "var(--text-secondary)" }}>
                 ({oversText(d.inn.legalBalls)} / {match.overs} ov)
               </div>
             </div>
-            <div style={{ fontSize: 13, color: "#64748b", marginTop: 6 }}>
+            <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 6 }}>
               {d.battingTeam ? (d.battingTeam.name || d.battingTeam.shortName) : (d.battingSlot || "Batting team")}
               {" batting"} · CRR {crrOf(d.inn.runs, d.inn.legalBalls)} · Extras {d.inn.extras || 0}
               {" · Innings "}{d.s.currentInnings || 1}
@@ -625,7 +625,7 @@ export default function LiveScoringConsole() {
         )}
 
         {d.s.currentInnings === 2 && d.target && status !== "INNINGS_BREAK" && (
-          <div style={{ marginTop: 8, fontSize: 14, color: "#0f172a" }}>
+          <div style={{ marginTop: 8, fontSize: 14, color: "var(--text-primary)" }}>
             Chasing <strong>{d.target}</strong> ({d.firstTeamName} {d.first.runs}/{d.first.wickets})
             {d.runsNeeded > 0 ? (
               <> · need <strong>{d.runsNeeded}</strong> off <strong>{d.ballsRemaining}</strong>
@@ -638,13 +638,13 @@ export default function LiveScoringConsole() {
       </div>
 
       {status === "COMPLETED" && (
-        <div className="card" style={{ marginBottom: 16, background: "#eef8f0", color: "#157f3b", fontWeight: 700, textAlign: "center" }}>
+        <div className="card" style={{ marginBottom: 16, background: "var(--color-emerald-subtle)", color: "var(--color-primary-hover)", fontWeight: 700, textAlign: "center" }}>
           {match.resultText || `${match.winner || "Match"} — completed`}
         </div>
       )}
 
       {status === "INNINGS_BREAK" && (
-        <div className="card" style={{ marginBottom: 16, background: "#fff8e1", color: "#92400e" }}>
+        <div className="card" style={{ marginBottom: 16, background: "var(--color-amber-subtle)", color: "var(--color-amber-text)" }}>
           <strong>{d.firstTeamName} finished on {d.first.runs}/{d.first.wickets}</strong> ({oversText(d.first.legalBalls)} overs).
           {d.target ? <> {d.secondTeamName} need <strong>{d.target}</strong> to win.</> : null}
           <br />
@@ -653,7 +653,7 @@ export default function LiveScoringConsole() {
       )}
 
       {status === "UPCOMING" && (
-        <div className="card" style={{ marginBottom: 16, background: "#eff6ff", color: "#1e40af" }}>
+        <div className="card" style={{ marginBottom: 16, background: "var(--color-indigo-subtle)", color: "var(--color-info)" }}>
           Set the toss below and press <strong>“Start Match”</strong> to begin scoring.
         </div>
       )}
@@ -662,17 +662,17 @@ export default function LiveScoringConsole() {
       {status === "LIVE" && trackPlayers && (
         <div className="card" style={{ marginBottom: 16, padding: 0, overflow: "hidden" }}>
           {awaitingBatter && (
-            <div style={{ background: "#fff1f2", color: "#be123c", padding: "10px 16px", fontWeight: 700, fontSize: 14 }}>
+            <div style={{ background: "var(--color-coral-subtle)", color: "var(--color-danger-text)", padding: "10px 16px", fontWeight: 700, fontSize: 14 }}>
               Wicket! Enter the incoming batter to continue scoring.
             </div>
           )}
           {awaitingBowler && !awaitingBatter && (
-            <div style={{ background: "#fff8e1", color: "#92400e", padding: "10px 16px", fontWeight: 700, fontSize: 14 }}>
+            <div style={{ background: "var(--color-amber-subtle)", color: "var(--color-amber-text)", padding: "10px 16px", fontWeight: 700, fontSize: 14 }}>
               Over complete — choose the bowler for the next over.
             </div>
           )}
           {!d.striker && !d.nonStriker && !d.bowler && !awaitingBatter && (
-            <div style={{ background: "#eff6ff", color: "#1e40af", padding: "10px 16px", fontSize: 14 }}>
+            <div style={{ background: "var(--color-indigo-subtle)", color: "var(--color-info)", padding: "10px 16px", fontSize: 14 }}>
               Enter the two batters and the bowler to start scoring.
             </div>
           )}
@@ -690,11 +690,11 @@ export default function LiveScoringConsole() {
           </div>
 
           <div style={{ padding: "12px 16px", borderTop: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: "#475569" }}>Bowler</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text-secondary)" }}>Bowler</span>
             {d.bowler && !changeBowler && !awaitingBowler ? (
               <>
                 <strong>{d.bowler.name || "Bowler"}</strong>
-                <span style={{ fontSize: 13, color: "#475569" }}>
+                <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
                   {oversText(d.bowler.row?.legalBalls || 0)} - {d.bowler.row?.maidens || 0} - {d.bowler.row?.runsConceded || 0} - {d.bowler.row?.wickets || 0}
                 </span>
                 <button className="btn btn-outline btn-sm" disabled={actionLoading} onClick={() => setChangeBowler(true)}>
@@ -719,7 +719,7 @@ export default function LiveScoringConsole() {
                 disabled={actionLoading}
                 onClick={() => setState({ swapStrike: true }, "Could not change strike.")}
               >
-                ⇄ Swap strike
+                <IconSwitch size={16} /> Swap strike
               </button>
             )}
           </div>
@@ -731,7 +731,7 @@ export default function LiveScoringConsole() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
             <h4 style={{ margin: 0 }}>Scoring — innings {d.s.currentInnings || 1}</h4>
-            <label style={{ fontSize: 12, color: "#64748b", display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+            <label style={{ fontSize: 12, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
               <input type="checkbox" checked={!trackPlayers} onChange={(e) => setTrackPlayers(!e.target.checked)} />
               Score team total only (skip players)
             </label>
@@ -739,9 +739,9 @@ export default function LiveScoringConsole() {
 
           {/* This over */}
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minHeight: 34, marginBottom: 12 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "#64748b", marginRight: 4 }}>THIS OVER</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", marginRight: 4 }}>THIS OVER</span>
             {overStrip.length === 0 ? (
-              <span style={{ fontSize: 12, color: "#94a3b8" }}>No balls yet</span>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>No balls yet</span>
             ) : (
               overStrip.map((sym, i) => <BallChip key={i} sym={sym} />)
             )}
@@ -755,15 +755,15 @@ export default function LiveScoringConsole() {
           </div>
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "#fff8e1" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "WD", runs: 1 } })}>Wide</button>
-            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "#fff8e1" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "NB", runs: 1 } })}>No Ball</button>
-            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "#e3f2fd" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "B", runs: 1 } })}>Bye</button>
-            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "#e3f2fd" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "LB", runs: 1 } })}>Leg Bye</button>
-            <button className="btn btn-coral" style={{ flex: 1, minWidth: 90, color: "#fff" }} disabled={!canScore} onClick={() => setWicketOpen(true)}>Wicket</button>
+            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "var(--color-amber-subtle)" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "WD", runs: 1 } })}>Wide</button>
+            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "var(--color-amber-subtle)" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "NB", runs: 1 } })}>No Ball</button>
+            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "var(--color-indigo-subtle)" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "B", runs: 1 } })}>Bye</button>
+            <button className="btn btn-outline" style={{ flex: 1, minWidth: 90, backgroundColor: "var(--color-indigo-subtle)" }} disabled={!canScore} onClick={() => score({ runs: 0, extras: { type: "LB", runs: 1 } })}>Leg Bye</button>
+            <button className="btn btn-coral" style={{ flex: 1, minWidth: 90, color: "var(--text-white)" }} disabled={!canScore} onClick={() => setWicketOpen(true)}>Wicket</button>
           </div>
 
           {!creaseReady && (
-            <p style={{ fontSize: 12, color: "#94a3b8", margin: "10px 0 0" }}>
+            <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "10px 0 0" }}>
               Scoring unlocks once both batters and the bowler are set.
             </p>
           )}
@@ -784,13 +784,13 @@ export default function LiveScoringConsole() {
         <div className="card" style={{ marginBottom: 16 }}>
           <h4 style={{ margin: "0 0 10px" }}>Recent overs</h4>
           {recentOvers.length === 0 ? (
-            <p style={{ fontSize: 13, color: "#94a3b8", margin: 0 }}>Completed overs will appear here.</p>
+            <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>Completed overs will appear here.</p>
           ) : (
             <div style={{ display: "grid", gap: 8 }}>
               {recentOvers.map((o) => (
                 <div key={`${o.innings}-${o.over}`} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 0", borderBottom: "1px solid var(--border-subtle)" }}>
                   <span style={{ minWidth: 70, fontWeight: 700, fontSize: 13 }}>Over {o.over}</span>
-                  <span style={{ minWidth: 80, fontSize: 12, color: "#64748b" }}>{o.bowler || "—"}</span>
+                  <span style={{ minWidth: 80, fontSize: 12, color: "var(--text-secondary)" }}>{o.bowler || "—"}</span>
                   <span style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                     {o.balls.map((sym, i) => <BallChip key={i} sym={sym} />)}
                   </span>
@@ -849,7 +849,7 @@ export default function LiveScoringConsole() {
         </div>
 
         {status === "COMPLETED" && (
-          <p style={{ fontSize: 13, color: "#64748b", margin: 0 }}>This match is complete.</p>
+          <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>This match is complete.</p>
         )}
       </div>
 
@@ -857,13 +857,13 @@ export default function LiveScoringConsole() {
       <div className="card" style={{ marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
         <button
           className="btn"
-          style={{ background: "#f43f5e", color: "#fff", fontWeight: 700 }}
+          style={{ background: "var(--color-danger)", color: "var(--text-white)", fontWeight: 700 }}
           disabled={actionLoading || ballEvents.length === 0}
           onClick={handleUndo}
         >
-          ⟲ UNDO LAST BALL
+          <IconUndo size={16} /> Undo last ball
         </button>
-        <span style={{ fontSize: 12, color: "#94a3b8" }}>{ballEvents.length} deliveries recorded</span>
+        <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{ballEvents.length} deliveries recorded</span>
       </div>
 
       {/* ================= SCORE BOARD ================= */}
@@ -895,14 +895,14 @@ export default function LiveScoringConsole() {
       <Modal isOpen={wicketOpen} onClose={() => setWicketOpen(false)} title="Wicket" maxWidth="440px">
         <div style={{ display: "grid", gap: 14 }}>
           <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "#64748b", marginBottom: 8 }}>HOW WAS THE BATTER OUT?</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", marginBottom: 8 }}>HOW WAS THE BATTER OUT?</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {OUT_TYPES.map((t) => (
                 <button
                   key={t}
                   type="button"
                   className={`btn btn-sm ${wk.type === t ? "btn-coral" : "btn-outline"}`}
-                  style={wk.type === t ? { color: "#fff" } : undefined}
+                  style={wk.type === t ? { color: "var(--text-white)" } : undefined}
                   onClick={() => setWk({ ...wk, type: t })}
                 >
                   {t}
@@ -928,7 +928,7 @@ export default function LiveScoringConsole() {
             <>
               {d.striker && d.nonStriker && (
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#64748b", marginBottom: 6 }}>WHO IS OUT?</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-secondary)", marginBottom: 6 }}>WHO IS OUT?</div>
                   <div style={{ display: "flex", gap: 14 }}>
                     <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14 }}>
                       <input type="radio" checked={wk.outWho === "striker"} onChange={() => setWk({ ...wk, outWho: "striker" })} />
@@ -952,7 +952,7 @@ export default function LiveScoringConsole() {
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <button className="btn btn-outline" onClick={() => setWicketOpen(false)}>Cancel</button>
-            <button className="btn btn-coral" style={{ color: "#fff" }} disabled={actionLoading} onClick={confirmWicket}>
+            <button className="btn btn-coral" style={{ color: "var(--text-white)" }} disabled={actionLoading} onClick={confirmWicket}>
               Confirm wicket
             </button>
           </div>

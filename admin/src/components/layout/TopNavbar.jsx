@@ -35,7 +35,9 @@ export default function TopNavbar({
 
         <div className="topbar-title-block">
           <h1 className="topbar-page-title">{title}</h1>
-          <span className="topbar-breadcrumb">{breadcrumb}</span>
+          {breadcrumb !== title && (
+            <span className="topbar-breadcrumb">{breadcrumb}</span>
+          )}
         </div>
       </div>
 
@@ -78,13 +80,12 @@ export default function TopNavbar({
           <span className="notification-badge" />
         </button>
 
-        <div className="topbar-user-profile" title={admin?.email || "Administrator"}>
+        <div className="topbar-user-profile" title={admin?.email || "Admin account"}>
           <div className="user-avatar-circle" style={{ width: "36px", height: "36px" }}>
             {(admin?.name || "A").charAt(0).toUpperCase()}
           </div>
           <div className="topbar-user-text desktop-only">
             <span className="topbar-user-name">{admin?.name || "Admin"}</span>
-            <span className="topbar-user-role">Administrator</span>
           </div>
         </div>
 

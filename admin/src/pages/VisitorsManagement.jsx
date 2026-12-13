@@ -42,11 +42,11 @@ export default function VisitorsManagement() {
   const hasMore = visitors.length < total;
 
   return (
-    <div style={{ padding: 20 }}>
+    <div className="visitors-page" style={{ padding: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
         <div>
           <h2 style={{ margin: 0 }}>Visitors</h2>
-          <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>
+          <p style={{ margin: "4px 0 0", color: "var(--text-secondary)", fontSize: 13 }}>
             Everyone who has completed Quick Registration on the public site. {total} total.
           </p>
         </div>
@@ -59,9 +59,9 @@ export default function VisitorsManagement() {
 
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading visitors…</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading visitors…</div>
         ) : visitors.length === 0 ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>
             <IconUsers size={38} style={{ opacity: 0.4 }} />
             <h3>No visitors yet</h3>
             <p>Registrations from the public site will appear here.</p>
@@ -70,20 +70,25 @@ export default function VisitorsManagement() {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
-                <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e5e7eb" }}>
-                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "#334155" }}>Name</th>
-                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "#334155" }}>Phone Number</th>
-                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "#334155" }}>Registered</th>
-                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "#334155" }}>Last Visited</th>
+                <tr style={{ background: "var(--bg-app)", borderBottom: "1px solid var(--border-subtle)" }}>
+                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "var(--text-secondary)" }}>Name</th>
+                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "var(--text-secondary)" }}>Phone Number</th>
+                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "var(--text-secondary)" }}>Registered</th>
+                  <th style={{ textAlign: "left", padding: "10px 16px", fontWeight: 700, color: "var(--text-secondary)" }}>Last Visited</th>
                 </tr>
               </thead>
               <tbody>
                 {visitors.map((v) => (
-                  <tr key={v.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                    <td style={{ padding: "10px 16px", fontWeight: 600 }}>{v.name}</td>
-                    <td style={{ padding: "10px 16px", color: "#475569" }}>{v.phone}</td>
-                    <td style={{ padding: "10px 16px", color: "#64748b" }}>{formatDate(v.registeredAt)}</td>
-                    <td style={{ padding: "10px 16px", color: "#64748b" }}>{formatDate(v.lastVisitedAt)}</td>
+                  <tr key={v.id} style={{ borderBottom: "1px solid var(--bg-subtle)" }}>
+                    <td style={{ padding: "10px 16px", fontWeight: 600 }}>
+                      <span className="visitor-name-cell">
+                        <span className="visitor-avatar">{(v.name || "P").charAt(0).toUpperCase()}</span>
+                        <strong>{v.name}</strong>
+                      </span>
+                    </td>
+                    <td style={{ padding: "10px 16px", color: "var(--text-secondary)" }}>{v.phone}</td>
+                    <td style={{ padding: "10px 16px", color: "var(--text-secondary)" }}>{formatDate(v.registeredAt)}</td>
+                    <td style={{ padding: "10px 16px", color: "var(--text-secondary)" }}>{formatDate(v.lastVisitedAt)}</td>
                   </tr>
                 ))}
               </tbody>

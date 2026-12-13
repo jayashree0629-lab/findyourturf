@@ -10,7 +10,6 @@ import {
   IconCheck,
   IconX,
   IconSearch,
-  IconPhone,
 } from "../components/common/Icons";
 import {
   getTurfs,
@@ -22,9 +21,18 @@ import {
   removeTurfOwner,
   regenerateOwnerLink,
 } from "../services/api";
-import { PageIntro, SORT_OPTIONS, sortByName } from "../components/common/adminUi";
+import { SORT_OPTIONS, sortByName } from "../components/common/adminUi";
+import SmartImage from "../components/common/SmartImage";
 
 const ROOF_TYPES = ["Not verified", "Open", "Closed", "Partial"];
+const TURF_CARD_IMAGES = [
+  "/images/football-turf.webp", "/images/cricket-nets.webp", "/images/floodlights.webp",
+  "/images/evening-turf.webp", "/images/hero-pitch.webp", "/images/sport-football.webp",
+  "/images/sport-cricket.webp", "/images/sport-tennis.webp", "/images/sport-badminton.webp",
+  "/images/sport-basketball.webp", "/images/corporate.webp", "/images/student.webp",
+  "/images/live-scores.webp", "/images/book-turf.webp", "/images/tournaments.webp",
+  "/images/add-ons.webp", "/images/find-players.webp", "/images/team-chat.webp",
+];
 
 const BLANK_FORM = {
   name: "",
@@ -140,6 +148,22 @@ export default function TurfManagement() {
     });
     return sortByName(list, sortBy);
   }, [turfs, statusFilter, query, sortBy, owners]);
+
+  const turfCardImages = useMemo(() => {
+    const primary = filtered.map((turf) => Array.isArray(turf.images) ? turf.images.find(Boolean) : "");
+    const reserved = new Set(primary.filter(Boolean).map((src) => String(src).trim()));
+    const assigned = new Set();
+    return primary.map((src, index) => {
+      if (src && !assigned.has(String(src).trim())) {
+        assigned.add(String(src).trim());
+        return src;
+      }
+      const available = TURF_CARD_IMAGES.find((image) => !assigned.has(image) && !reserved.has(image));
+      const image = available || TURF_CARD_IMAGES[index % TURF_CARD_IMAGES.length];
+      assigned.add(image);
+      return image;
+    });
+  }, [filtered]);
 
   function openCreate() {
     setEditingId(null);
@@ -287,11 +311,12 @@ export default function TurfManagement() {
   };
 
   return (
-    <div style={{ padding: "20px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+    <div className="turf-page" style={{ padding: "20px" }}>
+      <div className="turf-page-header">
         <div>
-          <h2 style={{ margin: 0 }}>Turfs &amp; owners</h2>
-          <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>
+          <span className="turf-page-eyebrow">Venue operations</span>
+          <h2>Turfs &amp; owners</h2>
+          <p>
             {counts.all} turfs · {counts.active} active · {counts.inactive} inactive
           </p>
         </div>
@@ -299,11 +324,6 @@ export default function TurfManagement() {
           <IconPlus size={16} /> Add Turf
         </button>
       </div>
-
-      <PageIntro icon={IconPhone} title="Who gets told when someone books?">
-        Add each turf's owner (name + mobile number). When a player books, cancels or a teammate pays a split share, an alert is
-        prepared for that owner under <em>Owner alerts</em>. You can also share the owner's private booking page with them.
-      </PageIntro>
 
       <div className="toolbar">
         <div className="toolbar-search">
@@ -329,109 +349,131 @@ export default function TurfManagement() {
 
       {error && <div className="alert-banner error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
       {notice && !error && (
-        <div className="alert-banner" role="status" style={{ marginBottom: 12, background: "#ecfdf5", color: "#047857" }}>
+        <div className="alert-banner success" role="status" style={{ marginBottom: 12 }}>
           {notice}
         </div>
       )}
 
-      <div className="card">
+      <div className="card turf-list-card">
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading turfs…</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading turfs…</div>
         ) : filtered.length === 0 ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>
             <IconMapPin size={40} style={{ opacity: 0.4 }} />
             <h3>No turfs</h3>
             <p>Add a turf to get started.</p>
           </div>
         ) : (
-          <div className="matches-grid" style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
-            {filtered.map((turf) => {
+          <div className="turf-grid">
+            {filtered.map((turf, turfIndex) => {
               const active = (turf.status || "Active") === "Active";
+              const sportLabel = (turf.sports && turf.sports.length ? turf.sports.join(", ") : turf.sportType) || "Not verified";
+              const gallery = Array.isArray(turf.images) ? turf.images.slice(0, 4) : [];
               return (
                 <div
                   key={turf._id}
-                  style={{
-                    border: "1px solid #e5e7eb",
-                    borderRadius: 10,
-                    padding: 14,
-                    opacity: busyId === turf._id ? 0.5 : 1,
-                    background: active ? "#fff" : "#f8fafc",
-                  }}
+                  className="turf-card"
+                  style={{ opacity: busyId === turf._id ? 0.5 : 1 }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 8 }}>
-                    <h4 style={{ margin: "0 0 2px" }}>{turf.name}</h4>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        padding: "3px 8px",
-                        borderRadius: 999,
-                        background: active ? "#dcfce7" : "#fee2e2",
-                        color: active ? "#166534" : "#991b1b",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {turf.status || "Active"}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 12, color: "#64748b", display: "flex", alignItems: "center", gap: 4 }}>
-                    <IconMapPin size={12} /> {turf.location}
-                  </div>
-
-                  <div style={{ fontSize: 12.5, marginTop: 10, display: "grid", gap: 3, color: "#334155" }}>
-                    <span>Sports: {(turf.sports && turf.sports.length ? turf.sports.join(", ") : turf.sportType) || "Not verified"}</span>
-                    <span>Price: <strong>{money(turf.pricePerHour)}</strong>{turf.pricePerHour ? " / hr" : ""}</span>
-                    <span>Floodlight: {money(turf.floodlightChargePerHour)}{turf.floodlightChargePerHour ? " / hr" : ""}</span>
-                    <span>Roof: {turf.roofType || "Not verified"}</span>
-                    <span style={{ display: "flex", alignItems: "center", gap: 4 }}><IconClock size={12} /> {hours(turf)}</span>
-                    <span>Facilities: {(turf.facilities && turf.facilities.length) ? turf.facilities.join(", ") : "Not verified"}</span>
-                    <span>Equipment: {(turf.equipment && turf.equipment.length) ? turf.equipment.map((e) => e.name).join(", ") : "Not verified"}</span>
-                    <span>Contact: {turf.contactNumber || "Not verified"}</span>
-                    {owners[String(turf._id)] ? (
-                      <span>
-                        Owner: <strong>{owners[String(turf._id)].name}</strong> · {owners[String(turf._id)].phone}
-                      </span>
-                    ) : (
-                      <span style={{ color: "#b45309", fontWeight: 600 }}>No owner contact — add one to send booking alerts</span>
+                  <div className="turf-card-media">
+                    <SmartImage
+                      src={turfCardImages[turfIndex]}
+                      fallback={TURF_CARD_IMAGES[turfIndex % TURF_CARD_IMAGES.length]}
+                      fallbackLabel={turf.name || "Turf"}
+                      alt={turf.name || "Turf"}
+                      wrapperClassName="turf-photo-cover"
+                    />
+                    <div className="turf-card-overlay" />
+                    <div className="turf-card-badges">
+                      <span className={`turf-status-badge ${active ? "active" : "inactive"}`}>{turf.status || "Active"}</span>
+                      {sportLabel !== "Not verified" && <span className="turf-sport-badge">{sportLabel}</span>}
+                    </div>
+                    {gallery.length > 1 && (
+                      <div className="turf-gallery-strip" aria-label="Turf photo gallery">
+                        {gallery.slice(1).map((image, index) => (
+                        <SmartImage
+                          key={`${turf._id}-gallery-${index}`}
+                          src={image}
+                          fallback=""
+                          fallbackLabel={turf.name || "Turf"}
+                          alt=""
+                          wrapperClassName="turf-gallery-thumb"
+                        />
+                        ))}
+                      </div>
                     )}
-                    <span>Weather: {turf.weatherLocation || "Coimbatore"}{turf.latitude != null ? " (GPS set)" : ""}</span>
                   </div>
+                  <div className="turf-card-body">
+                    <div className="turf-card-heading">
+                      <div>
+                        <h4>{turf.name}</h4>
+                        <span className="turf-location"><IconMapPin size={13} /> {turf.location}</span>
+                      </div>
+                      <div className="turf-price">
+                        <strong>{money(turf.pricePerHour)}</strong>
+                        {turf.pricePerHour ? <small>/ hour</small> : null}
+                      </div>
+                    </div>
 
-                  <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>
-                    <button className="btn btn-outline btn-sm" disabled={busyId === turf._id} onClick={() => openEdit(turf)}>
-                      <IconEdit size={13} /> Edit
-                    </button>
-                    {owners[String(turf._id)] && (
-                      <>
-                        <button
-                          className="btn btn-outline btn-sm"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(portalUrl(owners[String(turf._id)].accessToken));
-                              setNotice("Owner page link copied. Send it to " + owners[String(turf._id)].name + ".");
-                            } catch {
-                              setError("Couldn't copy the link.");
-                            }
-                          }}
-                        >
-                          Copy owner link
-                        </button>
-                        <a
-                          className="btn btn-outline btn-sm"
-                          href={portalUrl(owners[String(turf._id)].accessToken)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Open owner page
-                        </a>
-                      </>
-                    )}
-                    <button className="btn btn-outline btn-sm" disabled={busyId === turf._id} onClick={() => toggleStatus(turf)}>
-                      {active ? <><IconX size={13} /> Deactivate</> : <><IconCheck size={13} /> Activate</>}
-                    </button>
-                    <button className="btn btn-outline-danger btn-sm" disabled={busyId === turf._id} onClick={() => handleDelete(turf)}>
-                      <IconTrash size={13} /> Delete
-                    </button>
+                    <div className="turf-meta-grid">
+                      <span><small>Sport</small><strong>{sportLabel}</strong></span>
+                      <span><small>Floodlights</small><strong>{money(turf.floodlightChargePerHour)}</strong></span>
+                      <span><small>Hours</small><strong><IconClock size={12} /> {hours(turf)}</strong></span>
+                    </div>
+
+                    <div className="turf-owner-row">
+                      <div className="turf-owner-avatar">{(owners[String(turf._id)]?.name || turf.contactNumber || "T").charAt(0).toUpperCase()}</div>
+                      <div>
+                        {owners[String(turf._id)] ? (
+                          <>
+                            <strong>{owners[String(turf._id)].name}</strong>
+                            <span>{owners[String(turf._id)].phone}</span>
+                          </>
+                        ) : (
+                          <>
+                            <strong>No owner added</strong>
+                            <span>Add contact for booking alerts</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="turf-card-actions">
+                      <button className="btn btn-outline btn-sm" disabled={busyId === turf._id} onClick={() => openEdit(turf)}>
+                        <IconEdit size={13} /> Edit
+                      </button>
+                      {owners[String(turf._id)] && (
+                        <>
+                          <button
+                            className="btn btn-outline btn-sm"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(portalUrl(owners[String(turf._id)].accessToken));
+                                setNotice("Owner page link copied. Send it to " + owners[String(turf._id)].name + ".");
+                              } catch {
+                                setError("Couldn't copy the link.");
+                              }
+                            }}
+                          >
+                            Copy link
+                          </button>
+                          <a
+                            className="btn btn-outline btn-sm"
+                            href={portalUrl(owners[String(turf._id)].accessToken)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open
+                          </a>
+                        </>
+                      )}
+                      <button className="btn btn-outline btn-sm" disabled={busyId === turf._id} onClick={() => toggleStatus(turf)}>
+                        {active ? <><IconX size={13} /> Deactivate</> : <><IconCheck size={13} /> Activate</>}
+                      </button>
+                      <button className="btn btn-outline-danger btn-sm" disabled={busyId === turf._id} onClick={() => handleDelete(turf)}>
+                        <IconTrash size={13} /> Delete
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -448,6 +490,19 @@ export default function TurfManagement() {
       >
         <form onSubmit={handleSubmit} className="admin-form">
           {error && <div className="alert-banner error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+          {editingId && (() => {
+            const editingTurf = turfs.find((t) => t._id === editingId);
+            const cover = editingTurf?.images?.[0];
+            return cover ? (
+              <SmartImage
+                src={cover}
+                fallback=""
+                fallbackLabel={editingTurf.name || "Turf"}
+                alt={editingTurf.name || "Turf"}
+                wrapperClassName="turf-modal-cover"
+              />
+            ) : null;
+          })()}
 
           <div className="form-group">
             <label>Turf Name *</label>
@@ -469,13 +524,13 @@ export default function TurfManagement() {
           </div>
 
           <div className="form-group">
-            <label>Full Address <span style={{ color: "#94a3b8" }}>(blank if not verified)</span></label>
+            <label>Full Address <span style={{ color: "var(--text-muted)" }}>(blank if not verified)</span></label>
             <input name="address" value={form.address} onChange={change} className="form-control" />
           </div>
 
           <div className="form-row" style={{ display: "flex", gap: 12, marginBottom: 12 }}>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Sports <span style={{ color: "#94a3b8" }}>(comma separated)</span></label>
+              <label>Sports <span style={{ color: "var(--text-muted)" }}>(comma separated)</span></label>
               <input name="sports" value={form.sports} onChange={change} className="form-control" placeholder="Football, Cricket" />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
@@ -486,11 +541,11 @@ export default function TurfManagement() {
 
           <div className="form-row" style={{ display: "flex", gap: 12, marginBottom: 12 }}>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Base Price / hr <span style={{ color: "#94a3b8" }}>(blank = not verified)</span></label>
+              <label>Base Price / hr <span style={{ color: "var(--text-muted)" }}>(blank = not verified)</span></label>
               <input type="number" min="0" name="pricePerHour" value={form.pricePerHour} onChange={change} className="form-control" placeholder="Not verified" />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Floodlight Charge / hr <span style={{ color: "#94a3b8" }}>(blank = not verified)</span></label>
+              <label>Floodlight Charge / hr <span style={{ color: "var(--text-muted)" }}>(blank = not verified)</span></label>
               <input type="number" min="0" name="floodlightChargePerHour" value={form.floodlightChargePerHour} onChange={change} className="form-control" placeholder="Not verified" />
             </div>
           </div>
@@ -510,17 +565,17 @@ export default function TurfManagement() {
 
           <div className="form-row" style={{ display: "flex", gap: 12, marginBottom: 12 }}>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Opening Time <span style={{ color: "#94a3b8" }}>(HH:MM, blank = not verified)</span></label>
+              <label>Opening Time <span style={{ color: "var(--text-muted)" }}>(HH:MM, blank = not verified)</span></label>
               <input type="time" name="openingTime" value={form.openingTime} onChange={change} className="form-control" />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Closing Time <span style={{ color: "#94a3b8" }}>(HH:MM)</span></label>
+              <label>Closing Time <span style={{ color: "var(--text-muted)" }}>(HH:MM)</span></label>
               <input type="time" name="closingTime" value={form.closingTime} onChange={change} className="form-control" />
             </div>
           </div>
 
           <div className="form-group">
-            <label>Facilities <span style={{ color: "#94a3b8" }}>(comma separated)</span></label>
+            <label>Facilities <span style={{ color: "var(--text-muted)" }}>(comma separated)</span></label>
             <input name="facilities" value={form.facilities} onChange={change} className="form-control" placeholder="Floodlights, Parking, Washroom" />
           </div>
 
@@ -557,17 +612,17 @@ export default function TurfManagement() {
 
           <div className="form-row" style={{ display: "flex", gap: 12, marginBottom: 12 }}>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Latitude <span style={{ color: "#94a3b8" }}>(optional)</span></label>
+              <label>Latitude <span style={{ color: "var(--text-muted)" }}>(optional)</span></label>
               <input type="number" step="any" name="latitude" value={form.latitude} onChange={change} className="form-control" />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Longitude <span style={{ color: "#94a3b8" }}>(optional)</span></label>
+              <label>Longitude <span style={{ color: "var(--text-muted)" }}>(optional)</span></label>
               <input type="number" step="any" name="longitude" value={form.longitude} onChange={change} className="form-control" />
             </div>
           </div>
 
           <div className="form-group">
-            <label>Weather Location <span style={{ color: "#94a3b8" }}>(shown on the forecast)</span></label>
+            <label>Weather Location <span style={{ color: "var(--text-muted)" }}>(shown on the forecast)</span></label>
             <input name="weatherLocation" value={form.weatherLocation} onChange={change} className="form-control" placeholder="Singanallur, Coimbatore, Tamil Nadu" />
           </div>
 
@@ -576,7 +631,7 @@ export default function TurfManagement() {
             <textarea name="description" value={form.description} onChange={change} className="form-control" rows={2} />
           </div>
 
-          <div style={{ marginTop: 8, padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #eef0f4" }}>
+          <div style={{ marginTop: 8, padding: 14, borderRadius: 12, background: "var(--bg-app)", border: "1px solid var(--border-subtle)" }}>
             <strong style={{ display: "block", marginBottom: 2 }}>Turf owner</strong>
             <span className="muted" style={{ display: "block", marginBottom: 10 }}>
               Booking alerts (including split-payment updates) are prepared for this person.
@@ -592,7 +647,7 @@ export default function TurfManagement() {
               </div>
             </div>
             <div className="form-group">
-              <label>Owner email <span style={{ color: "#94a3b8" }}>(optional)</span></label>
+              <label>Owner email <span style={{ color: "var(--text-muted)" }}>(optional)</span></label>
               <input className="form-control" type="email" value={ownerForm.email} onChange={(e) => setOwnerForm((o) => ({ ...o, email: e.target.value }))} placeholder="owner@example.com" />
             </div>
             {editingId && owners[String(editingId)] && (

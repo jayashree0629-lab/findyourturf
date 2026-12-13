@@ -119,7 +119,7 @@ export default function CouponsManagement() {
   };
 
   return (
-    <div style={{ padding: 20 }}>
+    <div className="coupons-page" style={{ padding: 20 }}>
       <PageHeader
         title="Coupons"
         subtitle="Promo codes players can apply at checkout. Reward and Student/Corporate coupons are created automatically and show up here too."
@@ -147,7 +147,7 @@ export default function CouponsManagement() {
 
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading coupons…</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading coupons…</div>
         ) : rows.length === 0 ? (
           <EmptyBox icon={IconAward} title="No coupons here" text="Create a promo code like WELCOME100 to reward new players." />
         ) : (
@@ -171,15 +171,15 @@ export default function CouponsManagement() {
                     <tr key={c._id}>
                       <td>
                         <div style={{ fontWeight: 800, fontFamily: "monospace", letterSpacing: 0.5 }}>{c.code}</div>
-                        <div style={{ fontSize: 12, color: "#64748b" }}>{c.label || "—"}</div>
+                        <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{c.label || "—"}</div>
                       </td>
                       <td style={{ fontWeight: 700 }}>
                         {c.type === "PERCENT" ? `${c.value}%` : `₹${c.value}`}
                         {c.type === "PERCENT" && c.maxDiscount > 0 && (
-                          <div style={{ fontSize: 11, color: "#64748b", fontWeight: 500 }}>up to ₹{c.maxDiscount}</div>
+                          <div style={{ fontSize: 11, color: "var(--text-secondary)", fontWeight: 500 }}>up to ₹{c.maxDiscount}</div>
                         )}
                       </td>
-                      <td style={{ fontSize: 12, color: "#475569" }}>
+                      <td style={{ fontSize: 12, color: "var(--text-secondary)" }}>
                         <Pill tone={SOURCE_TONE[c.source] || "slate"}>{c.source}</Pill>
                         {c.minOrder > 0 && <div>Min ₹{c.minOrder}</div>}
                         {c.phone && <div>Only {c.phone}</div>}
@@ -254,7 +254,7 @@ export default function CouponsManagement() {
                   <input className="form-control" value={form.phone} onChange={set("phone")} placeholder="10-digit mobile number" inputMode="numeric" />
                 </div>
               </div>
-              <p style={{ margin: "12px 0 0", fontSize: 12, color: "#64748b" }}>
+              <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--text-secondary)" }}>
                 Each phone number can use a given code only once. Cancelling a booking returns the coupon to the player.
               </p>
             </div>

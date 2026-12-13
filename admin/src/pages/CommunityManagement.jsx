@@ -96,7 +96,7 @@ function PostsPanel({ setFlash }) {
   };
 
   return (
-    <>
+    <div className="community-page">
       <form className="card" style={{ padding: 16, marginBottom: 14 }} onSubmit={announce}>
         <div style={{ fontWeight: 700, marginBottom: 8 }}>Post an official announcement</div>
         <textarea
@@ -123,12 +123,12 @@ function PostsPanel({ setFlash }) {
 
       <div className="card" style={{ padding: 0 }}>
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading posts…</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading posts…</div>
         ) : posts.length === 0 ? (
           <EmptyBox icon={IconUsers} title="No posts yet" text="Player posts and your announcements appear here." />
         ) : (
           posts.map((p) => (
-            <div key={p._id} style={{ padding: "14px 16px", borderBottom: "1px solid #f1f5f9", opacity: p.hidden ? 0.55 : 1 }}>
+            <div key={p._id} style={{ padding: "14px 16px", borderBottom: "1px solid var(--bg-subtle)", opacity: p.hidden ? 0.55 : 1 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <strong>{p.authorName}</strong>
@@ -136,13 +136,13 @@ function PostsPanel({ setFlash }) {
                   {p.pinned && <Pill tone="amber">Pinned</Pill>}
                   {p.hidden && <Pill tone="red">Hidden</Pill>}
                   {p.sport !== "General" && <Pill>{p.sport}</Pill>}
-                  {p.authorPhone && <span style={{ color: "#64748b", fontSize: 12 }}>{p.authorPhone}</span>}
+                  {p.authorPhone && <span style={{ color: "var(--text-secondary)", fontSize: 12 }}>{p.authorPhone}</span>}
                 </div>
-                <span style={{ color: "#94a3b8", fontSize: 12 }}>{formatDate(p.createdAt, { time: true })}</span>
+                <span style={{ color: "var(--text-muted)", fontSize: 12 }}>{formatDate(p.createdAt, { time: true })}</span>
               </div>
-              <p style={{ margin: "8px 0", whiteSpace: "pre-wrap", color: "#334155" }}>{p.text}</p>
+              <p style={{ margin: "8px 0", whiteSpace: "pre-wrap", color: "var(--text-secondary)" }}>{p.text}</p>
               <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12, color: "#64748b" }}>♥ {p.likeCount} · 💬 {p.commentCount}</span>
+                <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>♥ {p.likeCount} · 💬 {p.commentCount}</span>
                 <span style={{ flex: 1 }} />
                 <button className="btn btn-secondary btn-sm" onClick={() => patch(p, { pinned: !p.pinned }, p.pinned ? "Unpinned." : "Pinned to top.")}>
                   {p.pinned ? "Unpin" : "Pin"}
@@ -166,7 +166,7 @@ function PostsPanel({ setFlash }) {
         onConfirm={remove}
         onClose={() => setToDelete(null)}
       />
-    </>
+    </div>
   );
 }
 
@@ -209,7 +209,7 @@ function GamesPanel({ setFlash }) {
   return (
     <div className="card" style={{ padding: 0, overflow: "hidden" }}>
       {loading ? (
-        <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading…</div>
+        <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading…</div>
       ) : items.length === 0 ? (
         <EmptyBox icon={IconUsers} title="No player requests" text="Games posted through Find Players appear here." />
       ) : (
@@ -230,15 +230,15 @@ function GamesPanel({ setFlash }) {
                 <tr key={r._id}>
                   <td>
                     <div style={{ fontWeight: 700 }}>{r.sport}</div>
-                    <div style={{ fontSize: 12, color: "#64748b" }}>{[r.turfName, r.area].filter(Boolean).join(" · ") || "—"}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{[r.turfName, r.area].filter(Boolean).join(" · ") || "—"}</div>
                   </td>
                   <td>
                     <div>{r.hostName}</div>
-                    <div style={{ fontSize: 12, color: "#64748b" }}>{r.hostPhone}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{r.hostPhone}</div>
                   </td>
                   <td>
                     <div>{formatDate(r.date, { utc: true })}</div>
-                    <div style={{ fontSize: 12, color: "#64748b" }}>{r.time}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{r.time}</div>
                   </td>
                   <td title={r.joiners.map((j) => `${j.name} (${j.phone})`).join("\n")}>
                     {r.joinedCount}/{r.playersNeeded}
@@ -315,7 +315,7 @@ function ChatPanel({ setFlash }) {
 
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading…</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading…</div>
         ) : messages.length === 0 ? (
           <EmptyBox icon={IconUsers} title="No messages" text="Chat messages will show up here for moderation." />
         ) : (
@@ -336,7 +336,7 @@ function ChatPanel({ setFlash }) {
                     <td><Pill>{m.room.startsWith("req-") ? "game chat" : m.room}</Pill></td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{m.senderName}</div>
-                      <div style={{ fontSize: 12, color: "#64748b" }}>{m.senderPhone}</div>
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{m.senderPhone}</div>
                     </td>
                     <td style={{ maxWidth: 380, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.text}</td>
                     <td style={{ whiteSpace: "nowrap" }}>{formatDate(m.createdAt, { time: true })}</td>

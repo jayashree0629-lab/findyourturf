@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { getOwnerPortal } from "../services/api";
 import { socket } from "../services/socket";
 import { Pill, formatDate, money } from "../components/common/adminUi";
+import SmartImage from "../components/common/SmartImage";
 
 const TABS = [
   { id: "upcoming", label: "Upcoming" },
@@ -65,18 +66,25 @@ export default function OwnerPortal() {
       <div className="owner-wrap">
         <div className="card" style={{ maxWidth: 480, margin: "80px auto", padding: 32, textAlign: "center" }}>
           <h2 style={{ margin: "0 0 8px" }}>We couldn't open this page</h2>
-          <p style={{ color: "#64748b", margin: 0 }}>{error}</p>
+          <p style={{ color: "var(--text-secondary)", margin: 0 }}>{error}</p>
         </div>
       </div>
     );
   }
-  if (!data) return <div className="owner-wrap"><p style={{ textAlign: "center", padding: 80, color: "#94a3b8" }}>Loading your bookings…</p></div>;
+  if (!data) return <div className="owner-wrap"><p style={{ textAlign: "center", padding: 80, color: "var(--text-muted)" }}>Loading your bookings…</p></div>;
 
   const rows = groups[tab];
 
   return (
     <div className="owner-wrap">
       <header className="owner-head">
+        <SmartImage
+          src="/images/floodlights.webp"
+          fallback="/images/evening-turf.webp"
+          fallbackLabel={data.turf.name}
+          alt=""
+          wrapperClassName="owner-head-photo"
+        />
         <div>
           <span className="owner-eyebrow">FindYourTurf · Owner view</span>
           <h1>{data.turf.name}</h1>
@@ -86,8 +94,8 @@ export default function OwnerPortal() {
 
       <div className="dash-kpis" style={{ marginTop: 20 }}>
         <div className="dash-kpi"><span className="dash-kpi-body"><span className="dash-kpi-label">Upcoming games</span><span className="dash-kpi-value">{data.stats.upcoming}</span></span></div>
-        <div className="dash-kpi"><span className="dash-kpi-body"><span className="dash-kpi-label">Payments pending</span><span className="dash-kpi-value" style={{ color: "#d97706" }}>{money(data.stats.pendingAmount)}</span><span className="dash-kpi-hint">{data.stats.pendingPayments} booking{data.stats.pendingPayments === 1 ? "" : "s"}</span></span></div>
-        <div className="dash-kpi"><span className="dash-kpi-body"><span className="dash-kpi-label">Collected so far</span><span className="dash-kpi-value" style={{ color: "#059669" }}>{money(data.stats.collected)}</span></span></div>
+        <div className="dash-kpi"><span className="dash-kpi-body"><span className="dash-kpi-label">Payments pending</span><span className="dash-kpi-value" style={{ color: "var(--color-amber-text)" }}>{money(data.stats.pendingAmount)}</span><span className="dash-kpi-hint">{data.stats.pendingPayments} booking{data.stats.pendingPayments === 1 ? "" : "s"}</span></span></div>
+        <div className="dash-kpi"><span className="dash-kpi-body"><span className="dash-kpi-label">Collected so far</span><span className="dash-kpi-value" style={{ color: "var(--color-primary)" }}>{money(data.stats.collected)}</span></span></div>
         <div className="dash-kpi"><span className="dash-kpi-body"><span className="dash-kpi-label">All bookings</span><span className="dash-kpi-value">{data.stats.totalBookings}</span></span></div>
       </div>
 
@@ -101,7 +109,7 @@ export default function OwnerPortal() {
 
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {rows.length === 0 ? (
-          <p style={{ padding: 40, textAlign: "center", color: "#94a3b8", margin: 0 }}>No bookings here.</p>
+          <p style={{ padding: 40, textAlign: "center", color: "var(--text-muted)", margin: 0 }}>No bookings here.</p>
         ) : (
           rows.map((b) => (
             <div key={b._id} className="owner-row">
@@ -153,7 +161,7 @@ export default function OwnerPortal() {
           <h3 style={{ margin: "0 0 10px" }}>Recent updates</h3>
           <div className="card" style={{ padding: "6px 16px" }}>
             {data.notifications.slice(0, 8).map((n) => (
-              <div key={n._id} style={{ padding: "10px 0", borderBottom: "1px solid #f1f5f9" }}>
+              <div key={n._id} style={{ padding: "10px 0", borderBottom: "1px solid var(--bg-subtle)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <strong style={{ fontSize: 14 }}>{n.title}</strong>
                   <span className="muted">{formatDate(n.createdAt, { time: true })}</span>

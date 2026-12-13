@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { getAdmin, logoutAdmin } from "../../services/auth";
 import {
   IconDashboard,
   IconCalendar,
@@ -8,6 +9,7 @@ import {
   IconUsers,
   IconX,
   IconShield,
+  IconLogout,
   IconCollapse,
   IconTicket,
   IconAward,
@@ -15,6 +17,11 @@ import {
   IconRadio,
   IconIdCard,
 } from "../common/Icons";
+
+function handleLogout() {
+  logoutAdmin();
+  window.dispatchEvent(new Event("admin-auth-changed"));
+}
 
 export default function Sidebar({
   activeTab,
@@ -25,6 +32,8 @@ export default function Sidebar({
   setCollapsed = null,
   counts = {},
 }) {
+  const admin = getAdmin();
+
   const handleNavClick = (tabId) => {
     setActiveTab(tabId);
     if (setMobileOpen) {
@@ -35,7 +44,10 @@ export default function Sidebar({
   const groups = [
     {
       label: "Overview",
-      items: [{ id: "overview", label: "Dashboard", icon: IconDashboard }],
+      items: [
+        { id: "overview", label: "Dashboard", icon: IconDashboard },
+        { id: "settings", label: "Settings", icon: IconShield },
+      ],
     },
     {
       label: "Turf business",
@@ -111,12 +123,6 @@ export default function Sidebar({
           {mobileOpen && (
             <button
               className="topbar-icon-btn mobile-only"
-              style={{
-                width: "30px",
-                height: "30px",
-                color: "#ffffff",
-                backgroundColor: "rgba(255,255,255,0.1)",
-              }}
               onClick={() => setMobileOpen(false)}
               aria-label="Close sidebar"
             >
@@ -140,7 +146,7 @@ export default function Sidebar({
                     onClick={() => handleNavClick(item.id)}
                     title={collapsed ? item.label : undefined}
                   >
-                    <Icon size={19} />
+                    <Icon size={20} />
                     {!collapsed && <span>{item.label}</span>}
 
                     {item.count !== undefined && item.count !== null && item.count > 0 && (
@@ -151,6 +157,22 @@ export default function Sidebar({
               })}
             </div>
           ))}
+        </div>
+
+        <div className="sidebar-footer">
+          <div className="sidebar-user-card">
+            <div className="user-avatar-circle">
+              {(admin?.name || "A").charAt(0).toUpperCase()}
+            </div>
+            <div className="user-info-text">
+              <span className="user-display-name">{admin?.name || "Admin"}</span>
+              {admin?.email && <span className="user-role-email">{admin.email}</span>}
+            </div>
+          </div>
+          <button className="logout-nav-btn" onClick={handleLogout} title="Sign out">
+            <IconLogout size={17} />
+            {!collapsed && <span>Sign out</span>}
+          </button>
         </div>
       </aside>
     </>

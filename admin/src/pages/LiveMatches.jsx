@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { socket } from "../services/socket";
 import { IconLive, IconPlus, IconEdit, IconTrash } from "../components/common/Icons";
 import Modal from "../components/common/Modal";
+import SmartImage from "../components/common/SmartImage";
 import {
   createLiveMatch,
   getAdminLiveMatches,
@@ -228,7 +229,7 @@ export default function LiveMatches() {
   const filteredMatches = matches.filter((m) => m._displayTab === activeTab);
 
   return (
-    <div style={{ padding: "20px" }}>
+    <div className="live-matches-page" style={{ padding: "20px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
         <h2>Live Matches Console</h2>
         <button className="btn btn-primary" onClick={openCreateModal}>
@@ -252,30 +253,48 @@ export default function LiveMatches() {
 
       <div className="card">
         {matchesLoading ? (
-          <div style={{ padding: "40px", textAlign: "center", color: "#666" }}>Loading matches...</div>
+          <div style={{ padding: "40px", textAlign: "center", color: "var(--text-secondary)" }}>Loading matches...</div>
         ) : filteredMatches.length === 0 ? (
-          <div style={{ padding: "40px", textAlign: "center", color: "#666" }}>
+          <div style={{ padding: "40px", textAlign: "center", color: "var(--text-secondary)" }}>
             <IconLive size={48} style={{ opacity: 0.5, marginBottom: "10px" }} />
             <h3>No matches found</h3>
             <p>Assign a new match to see it here.</p>
           </div>
         ) : (
-          <div className="matches-grid" style={{ display: "grid", gap: "16px", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+          <div className="live-match-grid">
             {filteredMatches.map((match) => (
-              <div key={match._id} style={{ border: "1px solid #eee", padding: "16px", borderRadius: "8px", opacity: busyId === match._id ? 0.5 : 1 }}>
+              <div key={match._id} className="live-match-card" style={{ padding: "16px", opacity: busyId === match._id ? 0.5 : 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <span style={{ fontSize: "12px", color: "#666" }}>{match.format} • {match.overs} Overs</span>
-                  <span style={{ fontSize: "12px", color: match.state?.status === "LIVE" ? "#f43f5e" : "#666", fontWeight: "bold" }}>{match.state?.status}</span>
+                  <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{match.format} • {match.overs} Overs</span>
+                  <span style={{ fontSize: "12px", color: match.state?.status === "LIVE" ? "var(--color-danger)" : "var(--text-secondary)", fontWeight: "bold" }}>{match.state?.status}</span>
                 </div>
                 <h4 style={{ margin: "0 0 4px 0" }}>{match.matchName}</h4>
-                <div style={{ fontSize: "12px", color: "#888", marginBottom: "14px" }}>
+                <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "14px" }}>
                   {matchVenue(match) || "Venue TBA"}
                   {match.scheduledAt ? ` • ${new Date(match.scheduledAt).toLocaleString()}` : ""}
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "18px" }}>
-                  <div style={{ textAlign: "center" }}><strong>{teamShortName(match.teamA)}</strong></div>
-                  <div style={{ color: "#999", fontSize: "14px" }}>vs</div>
-                  <div style={{ textAlign: "center" }}><strong>{teamShortName(match.teamB)}</strong></div>
+                <div className="live-match-matchup" style={{ marginBottom: "18px" }}>
+                  <div className="live-match-team">
+                    <SmartImage
+                      src={match.teamA?.logo || match.teamALogo || match.logo || ""}
+                      fallback=""
+                      fallbackLabel={teamShortName(match.teamA)}
+                      alt=""
+                      wrapperClassName="team-avatar"
+                    />
+                    <strong>{teamShortName(match.teamA)}</strong>
+                  </div>
+                  <div className="live-match-vs">VS</div>
+                  <div className="live-match-team">
+                    <SmartImage
+                      src={match.teamB?.logo || match.teamBLogo || match.logo || ""}
+                      fallback=""
+                      fallbackLabel={teamShortName(match.teamB)}
+                      alt=""
+                      wrapperClassName="team-avatar"
+                    />
+                    <strong>{teamShortName(match.teamB)}</strong>
+                  </div>
                 </div>
 
                 <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
@@ -348,14 +367,14 @@ export default function LiveMatches() {
           )}
 
           <div style={{ display: "flex", gap: "16px", marginBottom: "16px" }}>
-            <div style={{ flex: 1, padding: "12px", border: "1px solid #eee", borderRadius: "8px" }}>
+            <div style={{ flex: 1, padding: "12px", border: "1px solid var(--border-subtle)", borderRadius: "8px" }}>
               <h4 style={{ margin: "0 0 10px 0", fontSize: "14px" }}>Team A</h4>
               <div className="form-group">
                 <input name="teamA_name" value={matchForm.teamA_name} onChange={handleInputChange} required placeholder="Full Name" className="form-control" style={{ marginBottom: "8px" }} />
                 <input name="teamA_short" value={matchForm.teamA_short} onChange={handleInputChange} required placeholder="Short Name (e.g. CSK)" className="form-control" />
               </div>
             </div>
-            <div style={{ flex: 1, padding: "12px", border: "1px solid #eee", borderRadius: "8px" }}>
+            <div style={{ flex: 1, padding: "12px", border: "1px solid var(--border-subtle)", borderRadius: "8px" }}>
               <h4 style={{ margin: "0 0 10px 0", fontSize: "14px" }}>Team B</h4>
               <div className="form-group">
                 <input name="teamB_name" value={matchForm.teamB_name} onChange={handleInputChange} required placeholder="Full Name" className="form-control" style={{ marginBottom: "8px" }} />

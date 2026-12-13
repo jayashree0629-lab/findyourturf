@@ -62,11 +62,18 @@ import {
   getTurfs,
 } from "../services/api";
 import { socket } from "../services/socket";
+import SmartImage from "../components/common/SmartImage";
 import { getAdmin } from "../services/auth";
 
 const ROUNDS = ["Round 1", "Round 2", "Semi Final", "Final"];
 
 const EVENT_STATUS_OPTIONS = ["Upcoming", "Ongoing", "Completed", "Cancelled"];
+const EVENT_CARD_IMAGES = [
+  "/images/sport-cricket.webp", "/images/sport-football.webp", "/images/sport-badminton.webp",
+  "/images/sport-basketball.webp", "/images/sport-tennis.webp", "/images/tournaments.webp",
+  "/images/corporate.webp", "/images/student.webp", "/images/evening-turf.webp",
+  "/images/floodlights.webp", "/images/football-turf.webp", "/images/hero-pitch.webp",
+];
 
 const emptyEventForm = {
   eventName: "",
@@ -630,6 +637,34 @@ export default function AdminDashboard() {
     });
   }, [events, searchQuery, sportFilter, statusFilter]);
 
+  const eventCardImages = useMemo(() => {
+    const sources = filteredEvents.map((event) => String(event.eventImage || "").trim());
+    const reserved = new Set(sources.filter(Boolean));
+    const assigned = new Set();
+    const fallbackAssigned = new Set();
+    return sources.map((src, index) => {
+      const sportFallback = {
+        Cricket: "/images/sport-cricket.webp", Football: "/images/sport-football.webp",
+        Badminton: "/images/sport-badminton.webp", Basketball: "/images/sport-basketball.webp",
+        Tennis: "/images/sport-tennis.webp",
+      }[filteredEvents[index]?.sport];
+      let image;
+      if (src && !assigned.has(src)) {
+        assigned.add(src);
+        image = src;
+      } else {
+        image = [sportFallback, ...EVENT_CARD_IMAGES].filter(Boolean).find((candidate) => !assigned.has(candidate) && !reserved.has(candidate))
+          || EVENT_CARD_IMAGES[index % EVENT_CARD_IMAGES.length];
+        assigned.add(image);
+      }
+      const fallback = [sportFallback, ...EVENT_CARD_IMAGES].filter(Boolean)
+        .find((candidate) => candidate !== image && !fallbackAssigned.has(candidate) && !reserved.has(candidate))
+        || EVENT_CARD_IMAGES[(index + 1) % EVENT_CARD_IMAGES.length];
+      fallbackAssigned.add(fallback);
+      return { src: image, fallback };
+    });
+  }, [filteredEvents]);
+
   const selectedEvent = events.find((e) => e._id === selectedEventId) || events[0];
 
   const sidebarCounts = {
@@ -673,7 +708,7 @@ export default function AdminDashboard() {
           ? "Community"
           : "System Settings"
       }
-      breadcrumb={`Overview / ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}`}
+      breadcrumb={activeTab === "overview" ? "Overview" : `Overview / ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}`}
       searchQuery={activeTab === "events" ? searchQuery : ""}
       setSearchQuery={activeTab === "events" ? setSearchQuery : null}
       onRefresh={loadAllData}
@@ -761,13 +796,11 @@ export default function AdminDashboard() {
           ------------------------------------------------------------------- */}
       {activeTab === "events" && (
         <div>
-          {/* Header */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
+          <div className="events-page-header">
             <div>
-              <h2 style={{ fontSize: "1.4rem", fontWeight: 800 }}>Events</h2>
-              <p style={{ fontSize: "0.88rem", color: "var(--text-muted)" }}>
-                Manage all your upcoming tournaments and sports events
-              </p>
+              <span className="turf-page-eyebrow">Tournament operations</span>
+              <h2>Events</h2>
+              <p>{filteredEvents.length} {filteredEvents.length === 1 ? "event" : "events"} in view</p>
             </div>
             <button className="btn btn-primary" onClick={openCreateEventModal}>
               <IconPlus size={16} />
@@ -810,14 +843,16 @@ export default function AdminDashboard() {
             />
           ) : (
             <div className="events-grid">
-              {filteredEvents.map((ev) => (
+              {filteredEvents.map((ev, eventIndex) => (
                 <div className="event-card" key={ev._id}>
                   <div className="event-banner">
-                    {ev.eventImage ? (
-                      <img src={ev.eventImage} alt={ev.eventName} />
-                    ) : (
-                      <div className="event-banner-placeholder" />
-                    )}
+                    <SmartImage
+                      src={eventCardImages[eventIndex].src}
+                      fallback={eventCardImages[eventIndex].fallback}
+                      fallbackLabel={ev.eventName}
+                      alt={ev.eventName}
+                      wrapperClassName="event-photo-cover"
+                    />
                     <div className="event-badge-overlay">
                       <Badge sport={ev.sport} />
                       <Badge status={ev.status || "Upcoming"} />
@@ -943,7 +978,7 @@ export default function AdminDashboard() {
                     <Badge sport={selectedEvent.sport} />
                     <Badge status={selectedEvent.status || "Upcoming"} />
                   </div>
-                  <span style={{ fontSize: "0.85rem", color: "#94a3b8" }}>
+                  <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                     ID: {selectedEvent._id.slice(-6)}
                   </span>
                 </div>
@@ -965,7 +1000,7 @@ export default function AdminDashboard() {
                   </div>
                   <div className="hero-stat-pill">
                     <span>1st Prize Pool</span>
-                    <span style={{ color: "#fbbf24" }}>
+                    <span style={{ color: "var(--color-amber)" }}>
                       ₹{Number(selectedEvent.firstPrize || 0).toLocaleString()}
                     </span>
                   </div>
@@ -973,7 +1008,7 @@ export default function AdminDashboard() {
 
                 {/* Progress bar */}
                 <div style={{ marginTop: "20px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", color: "#94a3b8", marginBottom: "4px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "4px" }}>
                     <span>Tournament Progress</span>
                     <span>
                       {(tournament.matches || []).filter((m) => m.status === "Completed").length} / {(tournament.matches || []).length} Matches Completed
@@ -988,7 +1023,7 @@ export default function AdminDashboard() {
                             ? ((tournament.matches || []).filter((m) => m.status === "Completed").length / (tournament.matches || []).length) * 100
                             : 0
                         }%`,
-                        background: "linear-gradient(90deg, #3b82f6, #10b981)",
+                        background: "linear-gradient(90deg, var(--color-info), var(--color-primary))",
                         borderRadius: "999px",
                         transition: "width 0.4s ease",
                       }}
@@ -1028,10 +1063,10 @@ export default function AdminDashboard() {
                     <IconCrown size={22} />
                   </div>
                   <div className="winner-details">
-                    <span className="winner-stage-label" style={{ color: "#d97706" }}>
+                    <span className="winner-stage-label" style={{ color: "var(--color-amber-text)" }}>
                       Tournament Champion
                     </span>
-                    <strong className="winner-team-name" style={{ color: "#b45309" }}>
+                    <strong className="winner-team-name" style={{ color: "var(--color-amber-text)" }}>
                       {tournament?.champion || "Pending finals..."}
                     </strong>
                   </div>
@@ -1287,7 +1322,7 @@ export default function AdminDashboard() {
             <div className="card-header">
               <div className="card-header-left">
                 <span className="card-badge-label">Admin Identity</span>
-                <h2 className="card-title">Administrator Profile</h2>
+                <h2 className="card-title">Admin Account</h2>
               </div>
             </div>
 
@@ -1298,9 +1333,6 @@ export default function AdminDashboard() {
               <div>
                 <h3 style={{ fontSize: "1.1rem", fontWeight: 700 }}>{admin?.name || "Admin"}</h3>
                 <p style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{admin?.email}</p>
-                <span className="badge badge-completed" style={{ marginTop: "6px" }}>
-                  Super Administrator
-                </span>
               </div>
             </div>
           </div>
@@ -1443,14 +1475,14 @@ export default function AdminDashboard() {
 
             {/* Section 3: Prize Details Cards */}
             <div style={{ backgroundColor: "var(--bg-subtle)", padding: "16px", borderRadius: "var(--radius-md)" }}>
-              <h3 style={{ fontSize: "0.88rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.8px", color: "#d97706", marginBottom: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+              <h3 style={{ fontSize: "0.88rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.8px", color: "var(--color-amber-text)", marginBottom: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
                 <IconMedal size={16} />
                 <span>3. Prize Details</span>
               </h3>
               <div className="form-grid">
                 <div className="form-group col-4">
-                  <div style={{ backgroundColor: "#fffbeb", border: "1px solid #fde68a", padding: "10px", borderRadius: "8px" }}>
-                    <label className="form-label" style={{ color: "#b45309", fontWeight: 800, fontSize: "0.75rem" }}>
+                  <div style={{ backgroundColor: "var(--color-amber-subtle)", border: "1px solid var(--border-default)", padding: "10px", borderRadius: "8px" }}>
+                    <label className="form-label" style={{ color: "var(--color-amber-text)", fontWeight: 800, fontSize: "0.75rem" }}>
                       1ST PRIZE (₹)
                     </label>
                     <input
@@ -1465,8 +1497,8 @@ export default function AdminDashboard() {
                 </div>
 
                 <div className="form-group col-4">
-                  <div style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px", borderRadius: "8px" }}>
-                    <label className="form-label" style={{ color: "#475569", fontWeight: 800, fontSize: "0.75rem" }}>
+                  <div style={{ backgroundColor: "var(--bg-app)", border: "1px solid var(--border-subtle)", padding: "10px", borderRadius: "8px" }}>
+                    <label className="form-label" style={{ color: "var(--text-secondary)", fontWeight: 800, fontSize: "0.75rem" }}>
                       2ND PRIZE (₹)
                     </label>
                     <input
@@ -1481,8 +1513,8 @@ export default function AdminDashboard() {
                 </div>
 
                 <div className="form-group col-4">
-                  <div style={{ backgroundColor: "#fff7ed", border: "1px solid #ffedd5", padding: "10px", borderRadius: "8px" }}>
-                    <label className="form-label" style={{ color: "#c2410c", fontWeight: 800, fontSize: "0.75rem" }}>
+                  <div style={{ backgroundColor: "var(--color-amber-subtle)", border: "1px solid var(--color-amber-subtle)", padding: "10px", borderRadius: "8px" }}>
+                    <label className="form-label" style={{ color: "var(--color-amber-text)", fontWeight: 800, fontSize: "0.75rem" }}>
                       3RD PRIZE (₹)
                     </label>
                     <input
@@ -1689,10 +1721,10 @@ function MatchCardComponent({
       {/* Team Details & Scores */}
       <div className="match-teams-box">
         {/* Team 1 Section */}
-        <div style={{ backgroundColor: "#ffffff", padding: "12px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+        <div style={{ backgroundColor: "var(--text-white)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
           <div className="match-team-row">
             <span className={`match-team-name ${match.winner === team1 ? "is-winner" : ""}`}>
-              {match.winner === team1 && <IconTrophy size={14} style={{ color: "#15803d" }} />}
+              {match.winner === team1 && <IconTrophy size={14} style={{ color: "var(--color-primary-hover)" }} />}
               <span>{team1 || "Team A (TBD)"}</span>
             </span>
 
@@ -1735,10 +1767,10 @@ function MatchCardComponent({
         <div className="match-vs-divider">VS</div>
 
         {/* Team 2 Section */}
-        <div style={{ backgroundColor: "#ffffff", padding: "12px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+        <div style={{ backgroundColor: "var(--text-white)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
           <div className="match-team-row">
             <span className={`match-team-name ${match.winner === team2 ? "is-winner" : ""}`}>
-              {match.winner === team2 && <IconTrophy size={14} style={{ color: "#15803d" }} />}
+              {match.winner === team2 && <IconTrophy size={14} style={{ color: "var(--color-primary-hover)" }} />}
               <span>{team2 || "Team B (TBD)"}</span>
             </span>
 

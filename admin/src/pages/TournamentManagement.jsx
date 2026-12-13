@@ -411,7 +411,7 @@ export default function TournamentManagement() {
                 <Badge sport={eventData.sport} />
                 <Badge status={eventData.status || "Upcoming"} />
               </div>
-              <span style={{ fontSize: "0.85rem", color: "#94a3b8" }}>
+              <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                 Event #{eventData._id.slice(-6)}
               </span>
             </div>
@@ -433,7 +433,7 @@ export default function TournamentManagement() {
               </div>
               <div className="hero-stat-pill">
                 <span>1st Place Prize</span>
-                <span style={{ color: "#fbbf24" }}>
+                <span style={{ color: "var(--color-amber)" }}>
                   ₹{Number(eventData.firstPrize || 0).toLocaleString()}
                 </span>
               </div>
@@ -472,10 +472,10 @@ export default function TournamentManagement() {
               <IconCrown size={22} />
             </div>
             <div className="winner-details">
-              <span className="winner-stage-label" style={{ color: "#d97706" }}>
+              <span className="winner-stage-label" style={{ color: "var(--color-amber-text)" }}>
                 Champion
               </span>
-              <strong className="winner-team-name" style={{ color: "#b45309" }}>
+              <strong className="winner-team-name" style={{ color: "var(--color-amber-text)" }}>
                 {tournament?.champion || "Waiting for finals..."}
               </strong>
             </div>
@@ -824,7 +824,7 @@ function StandaloneMatchCard({
         <div>
           <div className="match-team-row">
             <span className={`match-team-name ${match.winner === team1 ? "is-winner" : ""}`}>
-              {match.winner === team1 && <IconTrophy size={14} style={{ color: "#15803d" }} />}
+              {match.winner === team1 && <IconTrophy size={14} style={{ color: "var(--color-primary-hover)" }} />}
               <span>{team1 || "Team A (TBD)"}</span>
             </span>
 
@@ -869,7 +869,7 @@ function StandaloneMatchCard({
         <div>
           <div className="match-team-row">
             <span className={`match-team-name ${match.winner === team2 ? "is-winner" : ""}`}>
-              {match.winner === team2 && <IconTrophy size={14} style={{ color: "#15803d" }} />}
+              {match.winner === team2 && <IconTrophy size={14} style={{ color: "var(--color-primary-hover)" }} />}
               <span>{team2 || "Team B (TBD)"}</span>
             </span>
 

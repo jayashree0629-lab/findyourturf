@@ -157,7 +157,7 @@ export default function EnquiriesManagement() {
   };
 
   return (
-    <div style={{ padding: 20 }}>
+    <div className="enquiries-page" style={{ padding: 20 }}>
       <PageHeader
         title="Student & corporate requests"
         subtitle="Requests from players who want a student discount or are planning a company event."
@@ -190,7 +190,7 @@ export default function EnquiriesManagement() {
       </div>
 
       {loading ? (
-        <div className="card" style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading requests…</div>
+        <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading requests…</div>
       ) : rows.length === 0 ? (
         <div className="card">
           <EmptyBox icon={IconBell} title="Nothing to review" text="New Student and Corporate requests will appear here." />
@@ -200,12 +200,15 @@ export default function EnquiriesManagement() {
           {rows.map((e) => (
             <div key={e._id} className="card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <div>
-                  <div style={{ fontWeight: 800, fontSize: 16 }}>{e.name}</div>
-                  <a href={`tel:+91${e.phone}`} style={{ color: "#2563eb", fontSize: 13, fontWeight: 600 }}>
+                <div className="enquiry-person">
+                  <span className="enquiry-avatar">{(e.name || "P").charAt(0).toUpperCase()}</span>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 16 }}>{e.name}</div>
+                  </div>
+                  <a href={`tel:+91${e.phone}`} style={{ color: "var(--color-primary)", fontSize: 13, fontWeight: 600 }}>
                     +91 {e.phone}
                   </a>
-                  {e.email && <div style={{ fontSize: 12, color: "#64748b" }}>{e.email}</div>}
+                  {e.email && <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{e.email}</div>}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
                   <Pill tone={TONE[e.status]}>{e.status}</Pill>
@@ -213,14 +216,14 @@ export default function EnquiriesManagement() {
                 </div>
               </div>
 
-              <div style={{ fontSize: 13, color: "#334155", lineHeight: 1.6 }}>
+              <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
                 <div><strong>{e.organization}</strong>{e.detail ? ` · ${e.detail}` : ""}</div>
                 <div>
                   {e.groupSize} {e.zone === "student" ? "in team" : "people"}
                   {e.sport ? ` · ${e.sport}` : ""}
                   {e.preferredDate ? ` · wants ${formatDate(e.preferredDate, { utc: true })}` : ""}
                 </div>
-                {e.message && <div style={{ color: "#64748b", marginTop: 4 }}>“{e.message}”</div>}
+                {e.message && <div style={{ color: "var(--text-secondary)", marginTop: 4 }}>“{e.message}”</div>}
                 {e.zone === "student" && (
                   <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     {e.hasIdProof ? (
@@ -238,10 +241,10 @@ export default function EnquiriesManagement() {
                     Coupon: <code style={{ fontWeight: 800 }}>{e.couponCode}</code>
                   </div>
                 )}
-                {e.adminNote && <div style={{ color: "#64748b" }}>Note: {e.adminNote}</div>}
+                {e.adminNote && <div style={{ color: "var(--text-secondary)" }}>Note: {e.adminNote}</div>}
               </div>
 
-              <div style={{ fontSize: 11, color: "#94a3b8" }}>Received {formatDate(e.createdAt, { time: true })}</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Received {formatDate(e.createdAt, { time: true })}</div>
 
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
                 {(e.status === "New" || e.status === "In Review") && (
@@ -310,7 +313,7 @@ export default function EnquiriesManagement() {
                 <label className="form-label">Note to the player (optional)</label>
                 <textarea className="form-control" rows={2} value={approve.form.adminNote} onChange={setF("adminNote")} maxLength={500} placeholder="e.g. Valid on weekday bookings before 5 PM." />
               </div>
-              <p style={{ margin: "10px 0 0", fontSize: 12, color: "#64748b" }}>
+              <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--text-secondary)" }}>
                 The coupon is tied to {approve.enquiry.phone} and appears on their Zone page and at checkout.
               </p>
             </div>
@@ -347,7 +350,7 @@ export default function EnquiriesManagement() {
                 <div className="muted" style={{ marginBottom: 8 }}>
                   {idView.organization}{idView.idNumber ? ` · ID no. ${idView.idNumber}` : ""}
                 </div>
-                <img src={idView.image} alt={`College ID of ${idView.name}`} style={{ width: "100%", borderRadius: 10, border: "1px solid #e5e7eb" }} />
+                <img src={idView.image} alt={`College ID of ${idView.name}`} style={{ width: "100%", borderRadius: 10, border: "1px solid var(--border-subtle)" }} />
                 <p className="muted" style={{ marginBottom: 0 }}>Check that the name and photo match, and that it's a current student ID.</p>
               </>
             )}

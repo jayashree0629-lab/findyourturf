@@ -3,6 +3,7 @@ import { socket } from "../services/socket";
 import Modal from "../components/common/Modal";
 import { IconPlus, IconEdit, IconTrash, IconCheck, IconX, IconSparkles, IconSearch } from "../components/common/Icons";
 import { SORT_OPTIONS, sortByName } from "../components/common/adminUi";
+import SmartImage from "../components/common/SmartImage";
 import {
   getAddons,
   createAddon,
@@ -233,11 +234,11 @@ export default function AddonsManagement() {
   const isMedia = tab === "photography" || tab === "videography";
 
   return (
-    <div style={{ padding: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
+    <div className="addons-page" style={{ padding: 20 }}>
+      <div className="addons-page-header">
         <div>
           <h2 style={{ margin: 0 }}>Add-ons Management</h2>
-          <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>
+          <p style={{ margin: "4px 0 0", color: "var(--text-secondary)", fontSize: 13 }}>
             Photography, videography, coaching &amp; equipment rentals. Prices &amp; stock configured here drive the checkout.
           </p>
         </div>
@@ -246,7 +247,7 @@ export default function AddonsManagement() {
         </button>
       </div>
 
-      <div className="filter-pills-group" style={{ marginBottom: 16 }}>
+      <div className="filter-pills-group addons-tabs">
         {TABS.map((t) => (
           <button key={t.id} className={`filter-pill ${tab === t.id ? "active" : ""}`} onClick={() => setTab(t.id)}>
             {t.label} ({addons.filter((a) => a.type === t.id).length})
@@ -266,51 +267,55 @@ export default function AddonsManagement() {
 
       {error && <div className="alert-banner error" style={{ marginBottom: 12 }}>{error}</div>}
       {notice && !error && (
-        <div className="alert-banner" style={{ marginBottom: 12, background: "#ecfdf5", color: "#047857" }}>{notice}</div>
+        <div className="alert-banner success" style={{ marginBottom: 12 }}>{notice}</div>
       )}
 
       <div className="card">
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading…</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading…</div>
         ) : rows.length === 0 ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>
             <IconSparkles size={38} style={{ opacity: 0.4 }} />
             <h3>No {TABS.find((t) => t.id === tab).label.toLowerCase()} yet</h3>
             <p>Add one to make it bookable at checkout.</p>
           </div>
         ) : (
-          <div className="matches-grid" style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}>
+          <div className="addons-grid">
             {rows.map((s) => {
               const active = s.active !== false;
               return (
-                <div key={s._id} style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 14, opacity: busyId === s._id ? 0.5 : 1, background: active ? "#fff" : "#f8fafc" }}>
-                  <div style={{ display: "flex", gap: 10 }}>
-                    {s.image ? (
-                      <img src={s.image} alt="" style={{ width: 56, height: 56, borderRadius: 8, objectFit: "cover", flex: "0 0 auto" }} />
-                    ) : null}
+                <div key={s._id} className="addon-card" style={{ opacity: busyId === s._id ? 0.5 : 1 }}>
+                  <div className="addon-card-main">
+                    <SmartImage
+                      src={s.image || "/images/add-ons.webp"}
+                      fallback="/images/add-ons.webp"
+                      fallbackLabel={s.name || "Add-on"}
+                      alt={s.name || "Add-on service"}
+                      wrapperClassName="addon-photo-cover"
+                    />
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+                      <div className="addon-card-heading">
                         <h4 style={{ margin: 0 }}>{s.name}</h4>
-                        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: active ? "#dcfce7" : "#fee2e2", color: active ? "#166534" : "#991b1b", whiteSpace: "nowrap" }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: active ? "var(--color-emerald-subtle)" : "var(--color-coral-subtle)", color: active ? "var(--color-primary-hover)" : "var(--color-danger-text)", whiteSpace: "nowrap" }}>
                           {active ? "Active" : "Inactive"}
                         </span>
                       </div>
-                      <div style={{ fontSize: 12.5, color: "#334155", marginTop: 6, display: "grid", gap: 2 }}>
+                      <div className="addon-card-meta">
                         <span><strong>₹{s.price}</strong>{s.priceUnit ? ` / ${s.priceUnit}` : ""}</span>
                         {isCoach && <span>Sport: {s.sport || "—"} · {s.experienceYears != null ? `${s.experienceYears} yrs` : "exp —"}</span>}
                         {isCoach && s.specialization && <span>Focus: {s.specialization}</span>}
                         {isMedia && s.durationLabel && <span>Duration: {s.durationLabel}</span>}
-                        {isMedia && s.packageDetails && <span style={{ color: "#64748b" }}>{s.packageDetails}</span>}
+                        {isMedia && s.packageDetails && <span>{s.packageDetails}</span>}
                         {isEquip && <span>Category: {s.category || "—"} · Stock: <strong>{s.stock}</strong></span>}
                         {s.rating != null && <span>Rating: {s.rating} ★</span>}
                         {(s.unavailableDates || []).length > 0 && (
-                          <span style={{ color: "#b45309" }}>Blackout: {s.unavailableDates.join(", ")}</span>
+                          <span className="addon-blackout-dates">Blackout: {s.unavailableDates.join(", ")}</span>
                         )}
-                        <span style={{ color: "#64748b" }}>{bookingCount(s._id)} active booking(s)</span>
+                        <span style={{ color: "var(--text-secondary)" }}>{bookingCount(s._id)} active booking(s)</span>
                       </div>
                     </div>
                   </div>
-                  <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>
+                  <div className="addon-card-actions">
                     <button className="btn btn-outline btn-sm" disabled={busyId === s._id} onClick={() => openEdit(s)}>
                       <IconEdit size={13} /> Edit
                     </button>
@@ -343,7 +348,7 @@ export default function AddonsManagement() {
               <input type="number" min="0" name="price" value={form.price} onChange={change} required className="form-control" />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Price unit <span style={{ color: "#94a3b8" }}>(e.g. 2 hours / match / session)</span></label>
+              <label>Price unit <span style={{ color: "var(--text-muted)" }}>(e.g. 2 hours / match / session)</span></label>
               <input name="priceUnit" value={form.priceUnit} onChange={change} className="form-control" />
             </div>
           </div>
@@ -411,11 +416,11 @@ export default function AddonsManagement() {
 
           <div className="form-row" style={{ display: "flex", gap: 12, marginBottom: 12 }}>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Rating <span style={{ color: "#94a3b8" }}>(0–5, blank if none)</span></label>
+              <label>Rating <span style={{ color: "var(--text-muted)" }}>(0–5, blank if none)</span></label>
               <input type="number" min="0" max="5" step="0.1" name="rating" value={form.rating} onChange={change} className="form-control" />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
-              <label>Blackout dates <span style={{ color: "#94a3b8" }}>(YYYY-MM-DD, comma sep.)</span></label>
+              <label>Blackout dates <span style={{ color: "var(--text-muted)" }}>(YYYY-MM-DD, comma sep.)</span></label>
               <input name="unavailableDates" value={form.unavailableDates} onChange={change} className="form-control" placeholder="2026-10-02, 2026-10-05" />
             </div>
           </div>

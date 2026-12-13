@@ -14,6 +14,7 @@ import {
   formatDate,
   money,
 } from "../components/common/adminUi";
+import SmartImage from "../components/common/SmartImage";
 
 const FILTERS = ["All", "Upcoming", "Today", "Pending", "Completed", "Cancelled"];
 
@@ -65,25 +66,25 @@ function DetailModal({ booking, owner, busy, onClose, onMarkPaid, onConfirm, onC
           <div>
             <div className="muted">Booked by</div>
             <strong>{booking.contactName}</strong>
-            <div><a href={`tel:+91${booking.contactPhone}`} style={{ color: "#2563eb", fontSize: 13 }}>+91 {booking.contactPhone}</a></div>
+            <div><a href={`tel:+91${booking.contactPhone}`} style={{ color: "var(--color-primary)", fontSize: 13 }}>+91 {booking.contactPhone}</a></div>
           </div>
           <div><div className="muted">Group</div><strong>{booking.players} players</strong></div>
         </div>
 
-        <div style={{ padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #eef0f4" }}>
+        <div style={{ padding: 14, borderRadius: 12, background: "var(--bg-app)", border: "1px solid var(--border-subtle)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
             <strong>Payment</strong>
             <Pill tone={payLabel(booking).tone}>{payLabel(booking).text}</Pill>
           </div>
           {!cancelled && (
             <>
-              <div style={{ height: 8, borderRadius: 999, background: "#e2e8f0", margin: "12px 0", overflow: "hidden" }}>
-                <div style={{ width: `${pct}%`, height: "100%", background: p.amountPending > 0 ? "#f59e0b" : "#10b981" }} />
+              <div style={{ height: 8, borderRadius: 999, background: "var(--border-subtle)", margin: "12px 0", overflow: "hidden" }}>
+                <div style={{ width: `${pct}%`, height: "100%", background: p.amountPending > 0 ? "var(--color-amber)" : "var(--color-primary)" }} />
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, textAlign: "center" }}>
                 <div><div className="muted">Total</div><strong>{money(booking.totalAmount)}</strong></div>
-                <div><div className="muted">Paid</div><strong style={{ color: "#059669" }}>{money(p.amountPaid)}</strong></div>
-                <div><div className="muted">Pending</div><strong style={{ color: p.amountPending > 0 ? "#d97706" : "#059669" }}>{money(p.amountPending)}</strong></div>
+                <div><div className="muted">Paid</div><strong style={{ color: "var(--color-primary)" }}>{money(p.amountPaid)}</strong></div>
+                <div><div className="muted">Pending</div><strong style={{ color: p.amountPending > 0 ? "var(--color-amber-text)" : "var(--color-primary)" }}>{money(p.amountPending)}</strong></div>
               </div>
               <div className="muted" style={{ marginTop: 10 }}>
                 Method: {booking.paymentMethod}
@@ -146,13 +147,13 @@ function DetailModal({ booking, owner, busy, onClose, onMarkPaid, onConfirm, onC
 
         {owner && (
           <div className="muted" style={{ marginTop: 14 }}>
-            Turf owner: <strong style={{ color: "#0f172a" }}>{owner.name}</strong> ·{" "}
-            <a href={`tel:+91${owner.phone}`} style={{ color: "#2563eb" }}><IconPhone size={12} /> +91 {owner.phone}</a>
+            Turf owner: <strong style={{ color: "var(--text-primary)" }}>{owner.name}</strong> ·{" "}
+            <a href={`tel:+91${owner.phone}`} style={{ color: "var(--color-primary)" }}><IconPhone size={12} /> +91 {owner.phone}</a>
             {" "}— booking updates go to them through Owner alerts.
           </div>
         )}
         {!owner && !cancelled && (
-          <div className="muted" style={{ marginTop: 14, color: "#b45309" }}>
+          <div className="muted" style={{ marginTop: 14, color: "var(--color-amber-text)" }}>
             This turf has no owner contact yet, so no one is being alerted. Add it under Turfs &amp; owners.
           </div>
         )}
@@ -298,7 +299,7 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
   };
 
   return (
-    <div style={{ padding: 20 }}>
+    <div className="bookings-page" style={{ padding: 20 }}>
       <PageHeader title="Bookings" subtitle="Every turf booking made on the public site, with what has been paid and what is still pending.">
         <button className="btn btn-outline" onClick={exportCsv} disabled={rows.length === 0}>Export CSV</button>
         <button className="btn btn-outline" onClick={load} disabled={loading}><IconRefresh size={16} /> Refresh</button>
@@ -306,10 +307,10 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 16 }}>
         {[
-          ["Today's games", counts.today, "#0f172a"],
-          ["Upcoming", counts.upcoming, "#0f172a"],
-          ["Payments pending", `${money(counts.pendingAmount)}`, "#d97706", `${counts.pendingCount} booking${counts.pendingCount === 1 ? "" : "s"}`, "Pending"],
-          ["Collected", money(counts.revenue), "#059669"],
+          ["Today's games", counts.today, "var(--text-primary)"],
+          ["Upcoming", counts.upcoming, "var(--text-primary)"],
+          ["Payments pending", `${money(counts.pendingAmount)}`, "var(--color-amber-text)", `${counts.pendingCount} booking${counts.pendingCount === 1 ? "" : "s"}`, "Pending"],
+          ["Collected", money(counts.revenue), "var(--color-primary)"],
         ].map(([label, value, color, hint, goto]) => (
           <button
             key={label}
@@ -317,7 +318,7 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
             style={{ padding: "14px 16px", textAlign: "left", cursor: goto ? "pointer" : "default" }}
             onClick={() => goto && setFilter(goto)}
           >
-            <div style={{ fontSize: 12, color: "#64748b", fontWeight: 600 }}>{label}</div>
+            <div style={{ fontSize: 12, color: "var(--text-secondary)", fontWeight: 600 }}>{label}</div>
             <div style={{ fontSize: 24, fontWeight: 800, color }}>{value}</div>
             {hint && <div className="muted">{hint}</div>}
           </button>
@@ -326,8 +327,8 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
 
       <FlashBanner flash={flash} onDismiss={() => setFlash(null)} />
 
-      <div className="toolbar">
-        <div className="filter-pills-group">
+      <div className="toolbar booking-toolbar">
+        <div className="filter-pills-group booking-status-filters">
           {FILTERS.map((f) => (
             <button key={f} className={`filter-pill ${filter === f ? "active" : ""}`} onClick={() => setFilter(f)}>
               {f === "Pending" ? `Pending (${counts.pendingCount})` : f}
@@ -348,7 +349,7 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
 
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#666" }}>Loading bookings…</div>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-secondary)" }}>Loading bookings…</div>
         ) : rows.length === 0 ? (
           <EmptyBox icon={IconTicket} title="No bookings match" text="Try another filter or search term." />
         ) : (
@@ -369,7 +370,22 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
                         <div style={{ fontWeight: 600 }}>{b.contactName || "—"}</div>
                         <div className="muted">{b.contactPhone}</div>
                       </td>
-                      <td>{b.turf ? b.turf.name : <span style={{ color: "#94a3b8" }}>Removed turf</span>}</td>
+                      <td>
+                        {b.turf ? (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 150 }}>
+                            <SmartImage
+                              src={b.turf.images?.[0] || "/images/football-turf.webp"}
+                              fallback="/images/football-turf.webp"
+                              fallbackLabel={b.turf.name || "Turf"}
+                              alt={b.turf.name || "Turf"}
+                              wrapperClassName="booking-turf-thumb"
+                            />
+                            <strong>{b.turf.name}</strong>
+                          </div>
+                        ) : (
+                          <span style={{ color: "var(--text-muted)" }}>Removed turf</span>
+                        )}
+                      </td>
                       <td>
                         <div>{formatDate(b.bookingDate, { utc: true })}</div>
                         <div className="muted">{b.startTime}</div>
@@ -380,7 +396,7 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
                       </td>
                       <td>
                         <div style={{ fontWeight: 700 }}>{money(b.totalAmount)}</div>
-                        {b.couponCode && <div style={{ fontSize: 11, color: "#047857" }}>{b.couponCode} −{money(b.discountAmount)}</div>}
+                        {b.couponCode && <div style={{ fontSize: 11, color: "var(--color-primary-hover)" }}>{b.couponCode} −{money(b.discountAmount)}</div>}
                       </td>
                       <td>
                         <Pill tone={pay.tone}>{pay.text}</Pill>
