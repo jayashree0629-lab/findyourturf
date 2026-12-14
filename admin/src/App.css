@@ -7519,6 +7519,13 @@ body,
   }
 }
 
+/* Keep both admin credential fields white and readable in every focus state. */
+.admin-auth-card .auth-input,
+.admin-auth-card .auth-input:focus {
+  background-color: #fff;
+  color: var(--text-primary);
+}
+
 @media (max-width: 768px) {
   .addons-grid,
   .live-match-grid {
