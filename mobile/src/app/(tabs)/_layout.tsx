@@ -24,6 +24,8 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Otherwise Android lifts the tab bar above the keyboard, hiding search results and form fields.
+        tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
@@ -31,9 +33,9 @@ export default function TabLayout() {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
-          height: 62 + insets.bottom,
+          height: 64 + Math.max(insets.bottom, 4),
           paddingTop: 6,
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          paddingBottom: Math.max(insets.bottom, 4),
         },
       }}
     >

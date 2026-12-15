@@ -5,19 +5,22 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { Turf } from '@/types/turf';
 import { colors, radius, spacing } from '@/theme';
+import { hasConfirmedHours } from '@/utils/slots';
 import { AppText, Badge, Button, Card } from './ui';
 
 type Props = {
   turf: Turf;
   onPress?: () => void;
+  onBook?: () => void;
 };
 
 // One turf in the list: photo, name, area, tags, price and a Book button.
-// Turfs without a price show "Price on request" and a "View details" button instead.
-export function TurfCard({ turf, onPress }: Props) {
+// "Book now" appears only when the turf can really be booked online (confirmed price and opening hours).
+export function TurfCard({ turf, onPress, onBook }: Props) {
   // If a photo cannot load (bad network), show a neutral placeholder instead of a blank box.
   const [imageFailed, setImageFailed] = useState(false);
   const hasPrice = turf.pricePerHour !== null;
+  const canBook = turf.bookable && hasPrice && hasConfirmedHours(turf);
   const area = turf.area || 'Location not listed';
 
   return (
@@ -104,8 +107,8 @@ export function TurfCard({ turf, onPress }: Props) {
             </AppText>
           )}
         </View>
-        {hasPrice ? (
-          <Button title="Book now" size="sm" icon="calendar-outline" onPress={onPress} />
+        {canBook ? (
+          <Button title="Book now" size="sm" icon="calendar-outline" onPress={onBook ?? onPress} />
         ) : (
           <Button title="View details" size="sm" variant="secondary" icon="information-circle-outline" onPress={onPress} />
         )}

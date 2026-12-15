@@ -1,0 +1,218 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { BackHeader } from '@/components/BackHeader';
+import { Field } from '@/components/Field';
+import { LoadState } from '@/components/LoadState';
+import { Notice } from '@/components/Notice';
+import { AppText, Button, Card, Chip, Screen, SectionHeader } from '@/components/ui';
+import { SignInPrompt } from '@/components/SignInPrompt';
+import { useProfile } from '@/hooks/useProfile';
+import { useSession } from '@/hooks/useSession';
+import { useTurf } from '@/hooks/useTurf';
+import { BOOKING_CONFIG, createBooking, fetchMyBookings, fetchQuote, type Contact } from '@/services/bookings';
+import { ApiError } from '@/services/http';
+import { colors, spacing } from '@/theme';
+import { formatDay, normalisePhone, rupees } from '@/utils/booking';
+import { actionMessage } from '@/utils/describeError';
+
+export default function CheckoutScreen() {
+  const { turfId, date, start, end } = useLocalSearchParams<{ turfId: string; date: string; start: string; end: string }>();
+  const router = useRouter();
+  const client = useQueryClient();
+  const { turf } = useTurf(turfId);
+  const { profile, loaded, save } = useProfile();
+  const { signedIn, loaded: sessionLoaded } = useSession();
+
+  const [players, setPlayers] = useState(1);
+  const [useFloodlight, setUseFloodlight] = useState(false);
+  const [equipment, setEquipment] = useState<string[]>([]);
+  const [edits, setEdits] = useState<Partial<Contact>>({});
+  const [showErrors, setShowErrors] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; code?: string; status?: number } | null>(null);
+
+  const contact: Contact = { ...profile, ...edits };
+  const choice = { turfId, date, startTime: start, endTime: end, players, useFloodlight, equipment };
+  // The server works out the price; the app only shows it.
+  const quote = useQuery({ queryKey: ['quote', choice], queryFn: () => fetchQuote(choice), staleTime: 0 });
+
+  const phone = normalisePhone(contact.phone);
+  const nameError = contact.name.trim().length < 2 ? 'Enter your name.' : undefined;
+  const phoneError = phone ? undefined : 'Enter a 10-digit mobile number.';
+  const maxPlayers = BOOKING_CONFIG.maxPlayers;
+
+  async function submit() {
+    setShowErrors(true);
+    setFailure(null);
+    if (nameError || !phone || sending) return;
+    setSending(true);
+    const details = { name: contact.name.trim(), phone, email: contact.email.trim() };
+    try {
+      await save(details);
+      const booking = await createBooking(choice, details);
+      finish(booking.id);
+    } catch (error) {
+      // The reply may have been lost after the server saved the booking: look before giving up.
+      const lost = error instanceof ApiError && error.kind !== 'client';
+      const found = lost
+        ? await fetchMyBookings(phone)
+            .then((list) =>
+              list.find((b) => b.turfId === turfId && b.date === date && b.startTime === start && b.status !== 'Cancelled'),
+            )
+            .catch(() => undefined)
+        : undefined;
+      if (found) finish(found.id);
+      else setFailure({ message: actionMessage(error), code: error instanceof ApiError ? error.code : undefined, status: error instanceof ApiError ? error.status : undefined });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function finish(id: string) {
+    void client.invalidateQueries({ queryKey: ['my-bookings'] });
+    void client.invalidateQueries({ queryKey: ['slots', turfId] });
+    router.dismissAll();
+    router.push({ pathname: '/booking/[id]', params: { id } });
+  }
+
+  const slotGone = failure?.code === 'SLOT_TAKEN' || failure?.status === 409;
+  const blocked = failure?.code === 'PLAYER_BLOCKED';
+
+  if (sessionLoaded && !signedIn) {
+    return (
+      <Screen bottomInset>
+        <BackHeader title="Your booking" subtitle={turf?.name} />
+        <SignInPrompt message="Sign in with your mobile number to book this slot." />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen bottomInset>
+      <BackHeader title="Your booking" subtitle={turf?.name} />
+
+      <Card style={styles.gap}>
+        <AppText variant="subheading">{turf?.name ?? 'Turf'}</AppText>
+        <AppText variant="body" color={colors.textSecondary}>
+          {formatDay(date)} · {start}
+        </AppText>
+      </Card>
+
+      <SectionHeader title="Players" />
+      <View style={styles.stepper}>
+        <Button title="−" variant="secondary" size="sm" disabled={players <= 1} onPress={() => setPlayers(players - 1)} />
+        <AppText variant="heading">{players}</AppText>
+        <Button title="+" variant="secondary" size="sm" disabled={players >= maxPlayers} onPress={() => setPlayers(players + 1)} />
+      </View>
+
+      {turf?.floodlightCharge || (turf?.equipment.length ?? 0) > 0 ? (
+        <>
+          <SectionHeader title="Extras" />
+          <View style={styles.chips}>
+            {turf?.floodlightCharge ? (
+              <Chip
+                label={`Floodlights +${rupees(turf.floodlightCharge)}/hr`}
+                selected={useFloodlight}
+                onPress={() => setUseFloodlight(!useFloodlight)}
+              />
+            ) : null}
+            {turf?.equipment.map((item) => (
+              <Chip
+                key={item.name}
+                label={item.rentalCharge > 0 ? `${item.name} +${rupees(item.rentalCharge)}` : item.name}
+                selected={equipment.includes(item.name)}
+                onPress={() =>
+                  setEquipment((list) => (list.includes(item.name) ? list.filter((n) => n !== item.name) : [...list, item.name]))
+                }
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      <SectionHeader title="Your details" subtitle="The venue uses this number to reach you." />
+      {loaded ? (
+        <View style={styles.form}>
+          <Field
+            label="Name"
+            value={contact.name}
+            onChangeText={(name) => setEdits((e) => ({ ...e, name }))}
+            autoComplete="name"
+            error={showErrors ? nameError : undefined}
+          />
+          <Field
+            label="Mobile number"
+            value={contact.phone}
+            onChangeText={(value) => setEdits((e) => ({ ...e, phone: value }))}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            editable={false}
+            error={showErrors ? phoneError : undefined}
+          />
+          <Field
+            label="Email (optional)"
+            value={contact.email}
+            onChangeText={(email) => setEdits((e) => ({ ...e, email }))}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+          />
+        </View>
+      ) : null}
+
+      <Card style={styles.gap}>
+        {quote.data ? (
+          <>
+            <Line label="Turf" value={rupees(quote.data.baseAmount)} />
+            {quote.data.floodlightAmount > 0 ? <Line label="Floodlights" value={rupees(quote.data.floodlightAmount)} /> : null}
+            {quote.data.equipmentAmount > 0 ? <Line label="Equipment" value={rupees(quote.data.equipmentAmount)} /> : null}
+            <Line label="Total, pay at the turf" value={rupees(quote.data.totalAmount)} strong />
+          </>
+        ) : quote.isError ? (
+          <>
+            <AppText variant="body" color={colors.danger}>
+              {actionMessage(quote.error)}
+            </AppText>
+            <Button title="Try again" size="sm" variant="secondary" onPress={() => void quote.refetch()} />
+          </>
+        ) : (
+          <LoadState loading error={null} what="Price" onRetry={() => void quote.refetch()} />
+        )}
+      </Card>
+
+      {failure ? <Notice tone="danger" message={failure.message} /> : null}
+      {slotGone ? <Button title="Pick another time" variant="secondary" fullWidth onPress={() => router.back()} /> : null}
+      {blocked ? <Notice message="Your account cannot make new bookings right now. Existing bookings are not affected. Please contact the venue or FindYourTurf support." /> : null}
+
+      <Button
+        title="Confirm booking · pay at turf"
+        fullWidth
+        loading={sending}
+        disabled={!quote.data || !loaded || !end}
+        onPress={() => void submit()}
+      />
+    </Screen>
+  );
+}
+
+function Line({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <View style={styles.line}>
+      <AppText variant={strong ? 'bodyStrong' : 'body'} color={strong ? colors.text : colors.textSecondary}>
+        {label}
+      </AppText>
+      <AppText variant={strong ? 'heading' : 'body'}>{value}</AppText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  gap: { gap: spacing.sm },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  form: { gap: spacing.md },
+  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
+});

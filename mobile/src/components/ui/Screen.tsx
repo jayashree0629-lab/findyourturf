@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, spacing } from '@/theme';
+import { AppStatusBar } from './AppStatusBar';
 import { AppText } from './AppText';
 
 type Props = {
@@ -12,23 +13,34 @@ type Props = {
   // Optional pull-down-to-refresh (give both to turn it on).
   refreshing?: boolean;
   onRefresh?: () => void;
+  // For screens without the tab bar: keep the last button clear of the phone's gesture bar.
+  bottomInset?: boolean;
 };
 
 // Wraps every screen: light background, keeps content below the phone's status bar,
 // scrolls, and stays tidy on tablets by limiting the content width.
-export function Screen({ children, scroll = true, refreshing = false, onRefresh }: Props) {
+export function Screen({ children, scroll = true, refreshing = false, onRefresh, bottomInset = false }: Props) {
   const insets = useSafeAreaInsets();
   const content = <View style={styles.inner}>{children}</View>;
 
   if (!scroll) {
-    return <View style={[styles.root, { paddingTop: insets.top + spacing.md }]}>{content}</View>;
+    return (
+      <View style={[styles.root, { paddingTop: insets.top + spacing.md }]}>
+        <AppStatusBar />
+        {content}
+      </View>
+    );
   }
 
-  return (
+  const list = (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={{ paddingTop: insets.top + spacing.md, paddingBottom: spacing.xxxl }}
+      contentContainerStyle={{
+        paddingTop: spacing.md,
+        paddingBottom: spacing.xxxl + (bottomInset ? insets.bottom : 0),
+      }}
       keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       showsVerticalScrollIndicator={false}
       refreshControl={
         onRefresh ? (
@@ -38,6 +50,16 @@ export function Screen({ children, scroll = true, refreshing = false, onRefresh 
     >
       {content}
     </ScrollView>
+  );
+
+  // iOS moves the content above the keyboard by itself (above); Android, drawn edge to edge, needs help.
+  // The status-bar space is padding on the outside, not inside the scrolling content: content that scrolls up stops at the
+  // status bar instead of sliding underneath it (seen on Android 16, which draws edge to edge).
+  return (
+    <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior="padding" enabled={Platform.OS === 'android'}>
+      <AppStatusBar />
+      {list}
+    </KeyboardAvoidingView>
   );
 }
 
