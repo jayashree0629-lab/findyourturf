@@ -22,6 +22,7 @@ const splitMemberSchema = new mongoose.Schema(
 
 function dropBookingKeyHash(doc, ret) {
     delete ret.bookingKeyHash;
+    delete ret.slotKey;
     return ret;
 }
 
@@ -118,7 +119,12 @@ const bookingSchema = new mongoose.Schema(
         // Fingerprint (SHA-256) of the secret booking key of the browser that made this booking. Empty for
         // bookings made before booking keys existed ("legacy"). Never loaded by default and never sent to
         // anyone: see utils/bookingKey.js.
-        bookingKeyHash: { type: String, default: "", select: false }
+        bookingKeyHash: { type: String, default: "", select: false },
+
+        // "turf|day|start-minute" while this booking holds its slot; removed when it is cancelled. A unique index
+        // (below) lets the database itself refuse a second active booking for the same slot, even when two
+        // requests arrive at the same instant. Bookings made before this existed have none and are never touched.
+        slotKey: { type: String, default: undefined }
     },
     {
         timestamps: true,
@@ -130,5 +136,11 @@ const bookingSchema = new mongoose.Schema(
 
 // Fast lookup + guard for slot clashes on a given turf/day.
 bookingSchema.index({ turf: 1, bookingDate: 1, startTime: 1 });
+
+// One ACTIVE booking per slot. Only bookings that still carry a slotKey are covered.
+bookingSchema.index(
+    { slotKey: 1 },
+    { unique: true, partialFilterExpression: { slotKey: { $type: "string" } }, name: "unique_active_slot" }
+);
 
 module.exports = mongoose.model("Booking", bookingSchema);

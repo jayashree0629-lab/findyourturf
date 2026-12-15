@@ -15,6 +15,7 @@ const { validateCoupon, consumeCoupon, releaseCoupon } = require("../utils/coupo
 const { safeMessage } = require("../utils/httpErrors");
 const { createRateLimiter } = require("../utils/rateLimit");
 const { readBookingKey, hashBookingKey, visibleTo, mayAct } = require("../utils/bookingKey");
+const V = require("../utils/bookingValidation");
 
 const router = express.Router();
 
@@ -31,6 +32,13 @@ const bookingCancelLimiter = createRateLimiter({
     message: "Too many cancellation attempts from your network."
 });
 
+// True when the database refused a booking because another active booking already holds the slot.
+function isSlotTaken(err) {
+    return !!err && err.code === 11000 && /slotKey|unique_active_slot/.test(
+        JSON.stringify(err.keyPattern || {}) + String(err.message || "")
+    );
+}
+
 // Players can cancel themselves up to this many hours before the slot starts.
 const SELF_CANCEL_WINDOW_HOURS = 2;
 
@@ -38,6 +46,7 @@ const SELF_CANCEL_WINDOW_HOURS = 2;
 // used coupon, tells connected clients the slot is open again.
 async function applyCancellation(req, booking) {
     booking.status = "Cancelled";
+    booking.slotKey = undefined; // frees the slot for the unique-slot index, so it can be booked again
     const saved = await booking.save();
 
     await AddonBooking.updateMany(
@@ -105,18 +114,34 @@ router.get("/booked-slots", async (req, res) => {
             });
         }
 
-        const day = new Date(date);
-        const nextDay = new Date(day);
-        nextDay.setDate(day.getDate() + 1);
+        const parsedDay = V.parseDay(String(date));
+        if (!parsedDay || !mongoose.Types.ObjectId.isValid(turf)) {
+            return res.status(400).json({ message: "A valid turf and date (YYYY-MM-DD) are required." });
+        }
 
         const bookings = await Booking.find({
             turf,
-            bookingDate: { $gte: day, $lt: nextDay },
+            bookingDate: V.dayRange(parsedDay.date),
             status: { $ne: "Cancelled" }
         }).select("startTime endTime");
 
+        // Every slot of the turf that any booking touches, written the way the website writes its slots, so a booking
+        // saved with another time format (or one that spans two slots) still greys out the right buttons.
+        const turfDoc = await Turf.findById(turf).select("openingTime closingTime slotDurationMinutes");
+        const taken = new Set();
+        bookings.forEach((b) => {
+            const start = V.parseClock(b.startTime);
+            if (start !== null) taken.add(V.toLabel(start));
+        });
+        if (turfDoc) {
+            const { open, close, duration } = V.turfWindow(turfDoc);
+            for (let t = open; t + duration <= close; t += duration) {
+                if (bookings.some((b) => V.bookingOverlaps(b, t, t + duration, duration))) taken.add(V.toLabel(t));
+            }
+        }
+
         res.json({
-            bookedSlots: bookings.map((b) => b.startTime),
+            bookedSlots: [...taken],
             bookings
         });
 
@@ -146,12 +171,19 @@ router.get("/availability", async (req, res) => {
             });
         }
 
-        const existingBooking = await Booking.findOne({
+        const parsedDay = V.parseDay(String(bookingDate));
+        const start = V.parseClock(String(startTime));
+        if (!parsedDay || start === null || !mongoose.Types.ObjectId.isValid(turf)) {
+            return res.status(400).json({ message: "A valid turf, bookingDate and startTime are required." });
+        }
+        const turfForSlot = await Turf.findById(turf).select("openingTime closingTime slotDurationMinutes");
+        const duration = V.turfWindow(turfForSlot).duration;
+        const sameDay = await Booking.find({
             turf,
-            bookingDate: new Date(bookingDate),
-            status: { $ne: "Cancelled" },
-            startTime
-        });
+            bookingDate: V.dayRange(parsedDay.date),
+            status: { $ne: "Cancelled" }
+        }).select("startTime endTime");
+        const existingBooking = sameDay.find((b) => V.bookingOverlaps(b, start, start + duration, duration));
 
         if (existingBooking) {
             return res.json({
@@ -286,9 +318,9 @@ router.post("/", async (req, res) => {
         const {
             user,
             turf,
-            bookingDate,
-            startTime,
-            endTime,
+            bookingDate: rawBookingDate,
+            startTime: rawStartTime,
+            endTime: rawEndTime,
             players,
             useFloodlight,
             equipment,
@@ -301,12 +333,15 @@ router.post("/", async (req, res) => {
             status
         } = req.body;
 
-        if (!turf || !bookingDate || !startTime || !endTime) {
+        if (!turf || !rawBookingDate || !rawStartTime || !rawEndTime) {
             return res.status(400).json({
                 message: "turf, bookingDate, startTime and endTime are required"
             });
         }
 
+        if (!mongoose.Types.ObjectId.isValid(turf)) {
+            return res.status(404).json({ message: "Turf not found" });
+        }
         const turfDoc = await Turf.findById(turf);
         if (!turfDoc) {
             return res.status(404).json({ message: "Turf not found" });
@@ -319,26 +354,55 @@ router.post("/", async (req, res) => {
             });
         }
 
-        // --- Double-booking guard: same turf, same day, same start slot ---
-        const day = new Date(bookingDate);
-        const nextDay = new Date(day);
-        nextDay.setDate(day.getDate() + 1);
-
-        const clash = await Booking.findOne({
-            turf,
-            bookingDate: { $gte: day, $lt: nextDay },
-            status: { $ne: "Cancelled" },
-            startTime
+        // --- Slot rules: a real day, a real time on this turf's slot grid inside its opening hours, not in the
+        // past, and the turf must be switched on. The day is stored as UTC midnight and the times in one canonical
+        // form, so nothing sent by the caller can slip past the clash checks below.
+        const slot = V.validateSlotRequest(turfDoc, {
+            bookingDate: rawBookingDate,
+            startTime: rawStartTime,
+            endTime: rawEndTime
         });
-
-        if (clash) {
-            return res.status(409).json({
-                message: "This slot was just booked by someone else. Please pick another time."
+        if (!slot.ok) {
+            return res.status(slot.status).json({
+                message: slot.message,
+                ...(slot.turfUnavailable ? { turfUnavailable: true } : {})
             });
         }
+        const day = slot.day;
+        const startTime = slot.startLabel;
+        const endTime = slot.endLabel;
 
         if (!contact || !String(contact.name || "").trim() || !String(contact.phone || "").trim()) {
             return res.status(400).json({ message: "Your name and phone number are required to book." });
+        }
+        if (!V.validPhone(contact.phone)) {
+            return res.status(400).json({ message: "Please enter a valid 10-digit Indian mobile number." });
+        }
+        if (String(contact.name).trim().length > 80) {
+            return res.status(400).json({ message: "Please use a shorter name (80 characters at most)." });
+        }
+        if (paymentPlan === "split" && Array.isArray(splitMembers)) {
+            const badMember = splitMembers.find(
+                (member) => member && String(member.phone || "").trim() && !V.validPhone(member.phone)
+            );
+            if (badMember) {
+                return res.status(400).json({ message: "Every teammate needs a valid 10-digit Indian mobile number." });
+            }
+        }
+
+        // --- Double-booking guard, first line: any active booking that overlaps this slot on this day. This is
+        // the friendly early answer. The database's unique slot index (see the create below) is what stops two
+        // requests that arrive at the same instant.
+        const sameDay = await Booking.find({
+            turf,
+            bookingDate: V.dayRange(day),
+            status: { $ne: "Cancelled" }
+        }).select("startTime endTime");
+        const duration = slot.endMinutes - slot.startMinutes;
+        if (sameDay.some((b) => V.bookingOverlaps(b, slot.startMinutes, slot.endMinutes, duration))) {
+            return res.status(409).json({
+                message: "This slot was just booked by someone else. Please pick another time."
+            });
         }
 
         // --- Resolve + validate add-ons (availability + stock) BEFORE writing ---
@@ -432,10 +496,17 @@ router.post("/", async (req, res) => {
             splitPaymentStatus: isSplit ? "Pending" : "NotApplicable",
             status: isSplit || status === "Pending" ? "Pending" : "Confirmed",
             // Only the fingerprint of the caller's booking key is kept (empty when the caller sent none).
-            bookingKeyHash: readBookingKey(req) ? hashBookingKey(readBookingKey(req)) : ""
+            bookingKeyHash: readBookingKey(req) ? hashBookingKey(readBookingKey(req)) : "",
+            // Held until the booking is cancelled; the unique index refuses a second booking with the same key.
+            slotKey: slot.slotKey
         });
         } catch (createErr) {
             if (appliedCoupon) await releaseCoupon(appliedCoupon, contactPhone).catch(() => {});
+            if (isSlotTaken(createErr)) {
+                return res.status(409).json({
+                    message: "This slot was just booked by someone else. Please pick another time."
+                });
+            }
             throw createErr;
         }
 
