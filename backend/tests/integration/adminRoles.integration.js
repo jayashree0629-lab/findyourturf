@@ -119,6 +119,17 @@ async function book() {
         check(`4b staff may ${what} (not forbidden, answers ${r.status})`, r.status === 200, `${r.status} ${r.text}`);
     }
 
+    // 4c. money totals are hidden from staff on the dashboard replies
+    const si = await call("GET", "/api/insights/summary", { who: "staff" });
+    const oi = await call("GET", "/api/insights/summary", { who: "owner" });
+    check("4c staff: revenue totals, sales chart money, per-turf revenue and total-to-collect are null; counts are still there", si.status === 200 && si.json.financialsHidden === true && si.json.revenue.total === null && si.json.revenue.booked === null && si.json.week.every((d) => d.revenue === null) && si.json.pending.amount === null && typeof si.json.bookings.total === "number", si.text.slice(0, 200));
+    check("4d owner: the same reply has the real numbers and no hidden-flag", oi.status === 200 && oi.json.financialsHidden === undefined && typeof oi.json.revenue.total === "number" && oi.json.week.every((d) => typeof d.revenue === "number"), oi.text.slice(0, 200));
+    const ss = await call("GET", "/api/dashboard/stats", { who: "staff" });
+    const os = await call("GET", "/api/dashboard/stats", { who: "manager" });
+    check("4e dashboard stats: staff get totalRevenue null (other counts present); manager gets the number", ss.status === 200 && ss.json.stats.totalRevenue === null && ss.json.financialsHidden === true && typeof ss.json.stats.totalBookings === "number" && typeof os.json.stats.totalRevenue === "number", ss.text.slice(0, 200));
+    const sb = await call("GET", `/api/bookings/${b1.id}/payments`, { who: "staff" });
+    check("4f staff still see a booking's payment status and history (front-desk work)", sb.status === 200 && sb.json.payment && typeof sb.json.payment.amountPaid === "number", sb.text.slice(0, 200));
+
     // 5. the same requests by manager / owner / old account are NOT forbidden
     for (const who of ["manager", "owner", "legacy"]) {
         for (const [what, method, url, body] of [["edit a turf", "PUT", `/api/turfs/${TURF}`, { description: "P4 role test" }], ["create an add-on", "POST", "/api/addons", {}], ["list venue-owner links", "GET", "/api/owners"], ["read the server safety status", "GET", "/api/bookings/safety-status"], ["create a coupon", "POST", "/api/coupons", {}]]) {

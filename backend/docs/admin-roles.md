@@ -9,6 +9,7 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 * The role is read from the account on every request, so a change applies at once.
 * Refusals: `403 { success:false, message, code }` where `code` is `FORBIDDEN` (the role lacks the permission) or `OUT_OF_SCOPE` (the role has it, with a limit it did not meet).
 * Staff limits: cancel a booking only if its playing day is **today** (Coimbatore time); change a registration only by setting it to **Confirmed**.
+* **Money totals are hidden from Staff** (`finance.view` = owner, manager). On `GET /api/insights/summary` and `GET /api/dashboard/stats` a Staff reply has the same fields, but revenue / booked value / discounts / sales-chart money / per-turf revenue / total still to collect (`pending.amount`) / `stats.totalRevenue` are `null`, and the reply has `financialsHidden: true`. Staff still see each booking's own payment status and history.
 * This file is generated from the code; `tests/adminPermissions.test.js` fails if the table, the routes or this matrix drift apart.
 
 ## Permissions by role
@@ -18,6 +19,7 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `account.self` | ✔ | ✔ | ✔ |
 | `dashboard.view` | ✔ | ✔ | ✔ |
 | `system.view` | ✔ | ✔ | – |
+| `finance.view` | ✔ | ✔ | – |
 | `bookings.view` | ✔ | ✔ | ✔ |
 | `bookings.confirm` | ✔ | ✔ | ✔ |
 | `bookings.cancel` | ✔ | ✔ | ✔ |

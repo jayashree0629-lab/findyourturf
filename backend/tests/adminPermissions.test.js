@@ -57,7 +57,7 @@ async function through(entry, who, { params = {}, body = {} } = {}) {
 // R = rows are permissions; columns owner / manager / staff. This copy is deliberately separate from utils/adminPermissions.js:
 // changing who may do something now needs a change in BOTH places, so it cannot happen by accident.
 const EXPECTED = {
-    "account.self": "OMS", "dashboard.view": "OMS", "system.view": "OM-",
+    "account.self": "OMS", "dashboard.view": "OMS", "system.view": "OM-", "finance.view": "OM-",
     "bookings.view": "OMS", "bookings.confirm": "OMS", "bookings.cancel": "OMS", "bookings.cancelAny": "OM-",
     "payments.view": "OMS", "payments.record": "OMS", "payments.refund": "OM-", "payments.acceptLegacy": "OM-",
     "turfs.manage": "OM-", "turfs.delete": "OM-", "owners.manage": "OM-", "ownerAlerts.manage": "OMS",
@@ -253,7 +253,7 @@ test("the list of routes anyone can reach is exactly the reviewed one (a new ope
 
 test("every permission in the table is used by at least one route, except the two decided inside a route", () => {
     const used = new Set(ROUTES.map((r) => r.permission).filter(Boolean));
-    const insideRoutes = new Set(["bookings.cancelAny", "registrations.edit"]); // used as the limit on bookings.cancel / registrations.confirm
+    const insideRoutes = new Set(["bookings.cancelAny", "registrations.edit", "finance.view"]); // used as a limit inside bookings.cancel / registrations.confirm, and by the money filter on the dashboard replies
     for (const permission of Object.keys(PERMISSIONS)) if (!insideRoutes.has(permission)) assert.ok(used.has(permission), `${permission} is not used by any route`);
 });
 

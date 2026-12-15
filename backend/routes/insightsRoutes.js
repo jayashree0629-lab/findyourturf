@@ -13,6 +13,7 @@ const { paymentSummary } = require("../utils/payments");
 const { HELD_EXPR } = require("../utils/paymentLedger");
 const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
+const { financialFilter, hideInsights } = require("../utils/financialView");
 
 const router = express.Router();
 
@@ -25,7 +26,7 @@ const istDay = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
 // ==========================================
 // ADMIN BUSINESS SUMMARY
 // ==========================================
-router.get("/summary", protect, requirePermission("dashboard.view"), async (req, res) => {
+router.get("/summary", protect, requirePermission("dashboard.view"), financialFilter(hideInsights), async (req, res) => {
     try {
         const now = new Date();
         // Booking dates are stored as a calendar day at UTC midnight, so "today"

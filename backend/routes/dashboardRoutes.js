@@ -6,6 +6,7 @@ const Turf = require("../models/Turf");
 const Booking = require("../models/Booking");
 const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
+const { financialFilter, hideStats } = require("../utils/financialView");
 const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
@@ -14,7 +15,7 @@ const router = express.Router();
 // ADMIN DASHBOARD STATISTICS
 // GET /api/dashboard/stats
 // ==========================================
-router.get("/stats", protect, requirePermission("dashboard.view"), async (req, res) => {
+router.get("/stats", protect, requirePermission("dashboard.view"), financialFilter(hideStats), async (req, res) => {
     try {
 
         // ==========================================

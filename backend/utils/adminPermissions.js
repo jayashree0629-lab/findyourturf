@@ -29,6 +29,7 @@ const PERMISSIONS = Object.freeze({
     "account.self": ALL,                 // see my details, change my own password
     "dashboard.view": ALL,               // overview numbers (the page the admin opens first)
     "system.view": OWNER_MANAGER,        // server safety status
+    "finance.view": OWNER_MANAGER,       // revenue totals and money summaries (staff see the dashboard without them)
 
     // --- bookings and money
     "bookings.view": ALL,
