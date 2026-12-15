@@ -15,14 +15,39 @@ const splitMemberSchema = new mongoose.Schema(
         gpayNumber: { type: String, default: "", trim: true },
         sendMethod: { type: String, enum: ["sms", "gpay"], default: "sms" },
         paid: { type: Boolean, default: false },
-        paidAt: { type: Date, default: null }
+        paidAt: { type: Date, default: null },
+        // Set when the teammate says "I have paid" on the public page. A claim is NOT money: only a payment an admin
+        // records makes `paid` true.
+        claimedAt: { type: Date, default: null }
     },
     { _id: false }
+);
+
+// One line of the payment ledger. Append-only: entries are added, never edited or removed. A refund is its own entry.
+const paymentEntrySchema = new mongoose.Schema(
+    {
+        kind: { type: String, enum: ["payment", "refund"], required: true },
+        amount: { type: Number, required: true, min: 0.01 },
+        method: { type: String, enum: ["Cash", "UPI", "Card", "Other"], default: "Cash" },
+        payerPhone: { type: String, default: "", trim: true },
+        payerName: { type: String, default: "", trim: true },
+        reference: { type: String, default: "", trim: true },
+        note: { type: String, default: "", trim: true },
+        source: { type: String, enum: ["admin", "legacy-import", "split-share"], default: "admin" },
+        requestId: { type: String, default: "" },
+        recordedBy: {
+            adminId: { type: mongoose.Schema.Types.ObjectId, default: null },
+            email: { type: String, default: "" }
+        },
+        recordedAt: { type: Date, default: Date.now }
+    },
+    { _id: true }
 );
 
 function dropBookingKeyHash(doc, ret) {
     delete ret.bookingKeyHash;
     delete ret.slotKey;
+    delete ret.payments; // the ledger lines (they name the admin who recorded them) are shown only by the admin payment routes
     return ret;
 }
 
@@ -124,10 +149,24 @@ const bookingSchema = new mongoose.Schema(
         // "turf|day|start-minute" while this booking holds its slot; removed when it is cancelled. A unique index
         // (below) lets the database itself refuse a second active booking for the same slot, even when two
         // requests arrive at the same instant. Bookings made before this existed have none and are never touched.
-        slotKey: { type: String, default: undefined }
+        slotKey: { type: String, default: undefined },
+
+        // --- Payment ledger (see utils/paymentLedger.js) -------------------
+        // "ledger" on every booking made after the ledger existed; missing on older bookings, whose "paid" status is
+        // only a guess (shown as unverified, never counted as revenue until an admin accepts it).
+        paymentModel: { type: String, enum: ["ledger"], default: undefined },
+        receivedTotal: { type: Number, default: undefined, min: 0 },
+        refundedTotal: { type: Number, default: undefined, min: 0 },
+        payments: { type: [paymentEntrySchema], default: undefined, select: false },
+        // Set once an admin has accepted the old guessed payment of a legacy booking as real money.
+        legacyAccepted: { type: Boolean, default: undefined }
     },
     {
         timestamps: true,
+        // The indexes of this collection are checked and created by the start-up guard (utils/bookingIndexGuard.js),
+        // not automatically, so the unique slot index is only built after a conflict check and is verified before
+        // booking is switched on.
+        autoIndex: false,
         // Whatever turns a booking into JSON (API answers, toObject spreads) drops the fingerprint.
         toJSON: { transform: dropBookingKeyHash },
         toObject: { transform: dropBookingKeyHash }

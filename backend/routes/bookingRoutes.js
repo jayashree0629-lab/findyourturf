@@ -8,7 +8,9 @@ const protect = require("../middleware/authMiddleware");
 const { computeBookingPrice, slotStartMs } = require("../utils/turfPricing");
 const { resolveAddons } = require("../utils/addonPricing");
 const { normalisePhone } = require("../utils/phone");
-const { paymentSummary } = require("../utils/payments");
+const { paymentSummary, inferredSummary } = require("../utils/payments");
+const L = require("../utils/paymentLedger");
+const { requireBookingReady } = require("../utils/bookingIndexGuard");
 const { notifyOwner } = require("../utils/ownerNotify");
 const Coupon = require("../models/Coupon");
 const { validateCoupon, consumeCoupon, releaseCoupon } = require("../utils/coupons");
@@ -328,7 +330,7 @@ router.get("/mine", bookingLookupLimiter, async (req, res) => {
 // CREATE BOOKING - PUBLIC
 // The price is always recomputed on the server from the Turf record.
 // ==========================================
-router.post("/", async (req, res) => {
+router.post("/", requireBookingReady, async (req, res) => {
     try {
         const {
             user,
@@ -513,7 +515,11 @@ router.post("/", async (req, res) => {
             // Only the fingerprint of the caller's booking key is kept (empty when the caller sent none).
             bookingKeyHash: readBookingKey(req) ? hashBookingKey(readBookingKey(req)) : "",
             // Held until the booking is cancelled; the unique index refuses a second booking with the same key.
-            slotKey: slot.slotKey
+            slotKey: slot.slotKey,
+            // From now on money is only counted when an admin records it (see the payments section below).
+            paymentModel: "ledger",
+            receivedTotal: 0,
+            refundedTotal: 0
         });
         } catch (createErr) {
             if (appliedCoupon) await releaseCoupon(appliedCoupon, contactPhone).catch(() => {});
@@ -607,51 +613,269 @@ router.get("/", protect, async (req, res) => {
 
 
 // ==========================================
-// SPLIT PAYMENTS
-// Marks one invited teammate as paid. The booking stays Pending until every
-// invited member has paid, then becomes Confirmed. The turf owner is told
-// about each payment.
+// PAYMENTS (P2)
+// Money is counted only when an admin RECORDS it. Every payment or refund is one line in the booking's append-only
+// ledger, added in the same database operation that updates the running totals (receivedTotal / refundedTotal), with
+// the limits (never more than the price, never refund more than was received, never on a cancelled booking) checked
+// inside that same operation. Two admins pressing the button at the same moment, or a double click, cannot overpay.
 // ==========================================
-async function recordSplitPayment(req, res, booking, phone) {
-    if (booking.paymentPlan !== "split") {
-        return res.status(400).json({ message: "This booking does not use split payment." });
+
+const moneyExpr = {
+    held: { $subtract: [{ $ifNull: ["$receivedTotal", 0] }, { $ifNull: ["$refundedTotal", 0] }] }
+};
+
+// Appends one payment/refund line and changes the totals in a single atomic update.
+// Returns { ok:true, duplicate?:true } or { ok:false, status, message, code, maxAllowed? }.
+async function appendLedgerEntry(bookingId, entry, admin, extra = {}) {
+    const isPayment = entry.kind === "payment";
+    const filter = { _id: bookingId };
+    if (isPayment) {
+        filter.status = { $ne: "Cancelled" };
+        filter.$expr = { $lte: [{ $round: [{ $add: [moneyExpr.held, entry.amount] }, 2] }, { $round: ["$totalAmount", 2] }] };
+    } else {
+        filter.$expr = {
+            $lte: [{ $round: [{ $add: [{ $ifNull: ["$refundedTotal", 0] }, entry.amount] }, 2] }, { $round: [{ $ifNull: ["$receivedTotal", 0] }, 2] }]
+        };
     }
-    if (booking.status === "Cancelled") {
-        return res.status(400).json({ message: "This booking was cancelled." });
+    if (entry.requestId) filter["payments.requestId"] = { $ne: entry.requestId };
+
+    const line = {
+        kind: entry.kind,
+        amount: entry.amount,
+        method: entry.method,
+        payerPhone: entry.payerPhone || "",
+        payerName: entry.payerName || "",
+        reference: entry.reference || "",
+        note: entry.note || "",
+        source: extra.source || "admin",
+        requestId: entry.requestId || "",
+        recordedBy: { adminId: admin && mongoose.Types.ObjectId.isValid(admin.adminId) ? admin.adminId : null, email: (admin && admin.email) || "" },
+        recordedAt: new Date()
+    };
+
+    const result = await Booking.updateOne(filter, {
+        $push: { payments: line },
+        $inc: { [isPayment ? "receivedTotal" : "refundedTotal"]: entry.amount },
+        $set: { paymentModel: "ledger" }
+    });
+    if (result.matchedCount === 1 || result.modifiedCount === 1) return { ok: true };
+
+    // Nothing changed: work out why, in the order a person would want to hear it.
+    const current = await Booking.findById(bookingId).select("+payments");
+    if (!current) return { ok: false, status: 404, message: "Booking not found.", code: "NOT_FOUND" };
+    if (entry.requestId && (current.payments || []).some((p) => p.requestId === entry.requestId)) return { ok: true, duplicate: true };
+    if (isPayment && current.status === "Cancelled") {
+        return { ok: false, status: 409, message: "This booking is cancelled, so a payment cannot be recorded. If money was received earlier, record a refund instead.", code: "BOOKING_CANCELLED" };
     }
-
-    const wanted = normalisePhone(phone) || phone;
-    const member = booking.splitMembers.find(
-        (entry) => entry.phone === phone || (normalisePhone(entry.phone) || entry.phone) === wanted
-    );
-    if (!member) return res.status(404).json({ message: "Split member not found." });
-    if (member.paid) return res.status(400).json({ message: "This member has already paid." });
-
-    member.paid = true;
-    member.paidAt = new Date();
-    const everyonePaid = booking.splitMembers.length > 0 && booking.splitMembers.every((entry) => entry.paid);
-    booking.splitPaymentStatus = everyonePaid ? "Completed" : "Pending";
-    booking.status = everyonePaid ? "Confirmed" : "Pending";
-    await booking.save();
-
-    emit(req, "booking:split-payment", {
-        booking: String(booking._id),
-        phone,
-        status: booking.status,
-        splitPaymentStatus: booking.splitPaymentStatus
-    });
-
-    const turfDoc = await Turf.findById(booking.turf);
-    await notifyOwner("SPLIT_PAYMENT", turfDoc, booking, {
-        memberName: member.name || member.phone,
-        amount: booking.perPersonAmount
-    });
-    if (everyonePaid) await notifyOwner("PAYMENT_COMPLETE", turfDoc, booking);
-
-    return res.json({ booking: { ...booking.toObject(), payment: paymentSummary(booking) } });
+    if (isPayment) {
+        const maxAllowed = Math.max(0, L.round2((Number(current.totalAmount) || 0) - L.netHeld(current)));
+        return { ok: false, status: 409, message: maxAllowed > 0 ? `That is more than the amount still to pay (₹${maxAllowed}).` : "This booking is already fully paid.", code: maxAllowed > 0 ? "OVERPAYMENT" : "ALREADY_PAID", maxAllowed };
+    }
+    const maxAllowed = Math.max(0, L.round2((Number(current.receivedTotal) || 0) - (Number(current.refundedTotal) || 0)));
+    return { ok: false, status: 409, message: maxAllowed > 0 ? `You can refund at most ₹${maxAllowed} for this booking.` : "There is no money left to refund for this booking.", code: "OVER_REFUND", maxAllowed };
 }
 
-router.post("/:id/split-payments", async (req, res) => {
+const samePhone = (a, b) => (normalisePhone(a) || String(a || "").trim()) === (normalisePhone(b) || String(b || "").trim());
+
+// After a payment or refund on a split booking: tick/untick each teammate from what they have actually paid, and move
+// the booking to Confirmed once the whole price has been received. Every step is conditional, so repeating it is safe.
+async function syncSplitState(bookingId) {
+    const b = await Booking.findById(bookingId).select("+payments");
+    if (!b || b.paymentPlan !== "split") return b;
+    const total = L.round2(Number(b.totalAmount) || 0);
+    const held = L.netHeld(b);
+    const covered = held >= total;
+    const share = Number(b.perPersonAmount) || 0;
+    const paidBy = {};
+    (b.payments || []).forEach((p) => {
+        const key = normalisePhone(p.payerPhone) || p.payerPhone;
+        if (!key) return;
+        paidBy[key] = L.round2((paidBy[key] || 0) + (p.kind === "payment" ? p.amount : -p.amount));
+    });
+    for (const m of b.splitMembers) {
+        const should = covered || (share > 0 && (paidBy[normalisePhone(m.phone) || m.phone] || 0) >= share);
+        if (should === !!m.paid) continue;
+        await Booking.updateOne(
+            { _id: b._id },
+            { $set: { "splitMembers.$[m].paid": should, "splitMembers.$[m].paidAt": should ? new Date() : null } },
+            { arrayFilters: [{ "m.phone": m.phone, "m.paid": !should }] }
+        );
+    }
+    if (covered) {
+        await Booking.updateOne({ _id: b._id, status: "Pending" }, { $set: { status: "Confirmed" } });
+        await Booking.updateOne({ _id: b._id, splitPaymentStatus: { $ne: "Completed" } }, { $set: { splitPaymentStatus: "Completed" } });
+    } else {
+        await Booking.updateOne({ _id: b._id, splitPaymentStatus: "Completed" }, { $set: { splitPaymentStatus: "Pending" } });
+    }
+    return Booking.findById(bookingId);
+}
+
+function publicEntry(p) {
+    return {
+        _id: p._id, kind: p.kind, amount: p.amount, method: p.method, payerPhone: p.payerPhone, payerName: p.payerName,
+        reference: p.reference, note: p.note, source: p.source, recordedBy: (p.recordedBy && p.recordedBy.email) || "", recordedAt: p.recordedAt
+    };
+}
+
+// Shared by "record a payment" and "mark a teammate's share paid".
+async function recordPayment(req, res, booking, entry, { source = "admin", member = null } = {}) {
+    const outcome = await appendLedgerEntry(booking._id, entry, req.admin, { source });
+    if (!outcome.ok) {
+        return res.status(outcome.status).json({ message: outcome.message, code: outcome.code, ...(outcome.maxAllowed !== undefined ? { maxAllowed: outcome.maxAllowed } : {}) });
+    }
+    const fresh = await syncSplitState(booking._id);
+    const payment = paymentSummary(fresh);
+    if (!outcome.duplicate) {
+        const total = Number(fresh.totalAmount) || 0;
+        emit(req, "booking:payment", { booking: String(fresh._id), status: fresh.status, amountPaid: payment.amountPaid, amountPending: payment.amountPending });
+        if (fresh.paymentPlan === "split") {
+            emit(req, "booking:split-payment", { booking: String(fresh._id), phone: entry.payerPhone, status: fresh.status, splitPaymentStatus: fresh.splitPaymentStatus });
+            const turfDoc = await Turf.findById(fresh.turf);
+            if (member || entry.payerPhone) {
+                await notifyOwner("SPLIT_PAYMENT", turfDoc, fresh, { memberName: (member && (member.name || member.phone)) || entry.payerName || entry.payerPhone, amount: entry.amount });
+            }
+            if (L.netHeld(fresh) >= total) await notifyOwner("PAYMENT_COMPLETE", turfDoc, fresh);
+        }
+    }
+    return res.status(outcome.duplicate ? 200 : 201).json({
+        message: outcome.duplicate ? "This payment was already recorded." : "Payment recorded.",
+        duplicate: !!outcome.duplicate,
+        payment,
+        booking: { ...fresh.toObject(), payment }
+    });
+}
+
+// Record money received for a booking (pay-at-venue cash, UPI at the counter, a teammate's share, a part payment).
+router.post("/:id/payments", protect, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
+        const parsed = L.parseEntryBody(req.body, { kind: "payment" });
+        if (!parsed.ok) return res.status(400).json({ message: parsed.message });
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return res.status(404).json({ message: "Booking not found." });
+
+        const entry = parsed.entry;
+        let member = null;
+        const given = req.body && req.body.payerPhone;
+        if (given !== undefined && given !== null && given !== "") {
+            const phone = normalisePhone(given);
+            if (!phone) return res.status(400).json({ message: "The payer's phone number is not valid." });
+            entry.payerPhone = phone;
+        } else {
+            entry.payerPhone = normalisePhone(booking.contactPhone) || booking.contactPhone || "";
+        }
+        if (booking.paymentPlan === "split") {
+            member = booking.splitMembers.find((m) => samePhone(m.phone, entry.payerPhone)) || null;
+            if (!member && !samePhone(booking.contactPhone, entry.payerPhone)) {
+                return res.status(400).json({ message: "That phone number is not the organiser or one of the invited teammates." });
+            }
+            if (!entry.payerName) entry.payerName = (member && member.name) || booking.contactName || "";
+        } else if (!entry.payerName) {
+            entry.payerName = booking.contactName || "";
+        }
+        return await recordPayment(req, res, booking, entry, { member });
+    } catch (error) {
+        res.status(500).json({ message: safeMessage(error) });
+    }
+});
+
+// Record money given back (normally after a cancellation).
+router.post("/:id/refunds", protect, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
+        const parsed = L.parseEntryBody(req.body, { kind: "refund" });
+        if (!parsed.ok) return res.status(400).json({ message: parsed.message });
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return res.status(404).json({ message: "Booking not found." });
+        const entry = parsed.entry;
+        const given = req.body && req.body.payerPhone;
+        entry.payerPhone = given ? normalisePhone(given) || "" : normalisePhone(booking.contactPhone) || booking.contactPhone || "";
+        if (!entry.payerName) entry.payerName = booking.contactName || "";
+        const outcome = await appendLedgerEntry(booking._id, entry, req.admin);
+        if (!outcome.ok) {
+            return res.status(outcome.status).json({ message: outcome.message, code: outcome.code, ...(outcome.maxAllowed !== undefined ? { maxAllowed: outcome.maxAllowed } : {}) });
+        }
+        const fresh = await syncSplitState(booking._id) || (await Booking.findById(booking._id));
+        const payment = paymentSummary(fresh);
+        if (!outcome.duplicate) emit(req, "booking:payment", { booking: String(fresh._id), status: fresh.status, amountPaid: payment.amountPaid, amountPending: payment.amountPending });
+        return res.status(outcome.duplicate ? 200 : 201).json({
+            message: outcome.duplicate ? "This refund was already recorded." : "Refund recorded.",
+            duplicate: !!outcome.duplicate,
+            payment,
+            booking: { ...fresh.toObject(), payment }
+        });
+    } catch (error) {
+        res.status(500).json({ message: safeMessage(error) });
+    }
+});
+
+// Payment history of one booking, with a check that the totals match the lines.
+router.get("/:id/payments", protect, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
+        const booking = await Booking.findById(req.params.id).select("+payments");
+        if (!booking) return res.status(404).json({ message: "Booking not found." });
+        const entries = (booking.payments || []).map(publicEntry);
+        const check = L.reconcile(booking, entries);
+        res.json({
+            booking: String(booking._id),
+            status: booking.status,
+            totalAmount: booking.totalAmount,
+            ledger: L.isLedger(booking),
+            payment: paymentSummary(booking),
+            entries,
+            consistent: L.isLedger(booking) ? check.consistent : true,
+            claims: (booking.splitMembers || []).filter((m) => m.claimedAt && !m.paid).map((m) => ({ name: m.name, phone: m.phone, claimedAt: m.claimedAt }))
+        });
+    } catch (error) {
+        res.status(500).json({ message: safeMessage(error) });
+    }
+});
+
+// An older booking has no payment record; what it shows as "paid" was only a guess. An admin who knows the money really
+// arrived can accept that amount once. It is added to the ledger as a "legacy-import" line.
+router.post("/:id/payments/accept-legacy", protect, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return res.status(404).json({ message: "Booking not found." });
+        if (L.isLedger(booking)) return res.status(409).json({ message: "This booking already has a payment record.", code: "ALREADY_LEDGER" });
+        if (booking.status === "Cancelled") return res.status(409).json({ message: "This booking is cancelled.", code: "BOOKING_CANCELLED" });
+        const guessed = inferredSummary(booking).amountPaid;
+        if (!(guessed > 0)) return res.status(409).json({ message: "Nothing was shown as paid for this booking, so there is nothing to accept. Record the payment instead.", code: "NOTHING_TO_ACCEPT" });
+        const note = L.parseEntryBody({ amount: guessed, note: req.body && req.body.note }, { kind: "payment" });
+        if (!note.ok) return res.status(400).json({ message: note.message });
+        const line = {
+            kind: "payment", amount: guessed, method: "Other", payerPhone: normalisePhone(booking.contactPhone) || "", payerName: booking.contactName || "",
+            reference: "", note: note.entry.note || "Accepted from the old payment status", source: "legacy-import", requestId: "",
+            recordedBy: { adminId: mongoose.Types.ObjectId.isValid(req.admin && req.admin.adminId) ? req.admin.adminId : null, email: (req.admin && req.admin.email) || "" },
+            recordedAt: new Date()
+        };
+        const result = await Booking.updateOne(
+            { _id: booking._id, paymentModel: { $ne: "ledger" }, status: { $ne: "Cancelled" } },
+            { $set: { paymentModel: "ledger", legacyAccepted: true }, $inc: { receivedTotal: guessed }, $push: { payments: line } }
+        );
+        if (result.matchedCount !== 1) return res.status(409).json({ message: "This booking changed while you were accepting it. Please reload and try again.", code: "CONFLICT" });
+        const fresh = await syncSplitState(booking._id);
+        const payment = paymentSummary(fresh);
+        res.status(201).json({ message: "Accepted. The amount now counts as money received.", payment, booking: { ...fresh.toObject(), payment } });
+    } catch (error) {
+        res.status(500).json({ message: safeMessage(error) });
+    }
+});
+
+// ==========================================
+// SPLIT PAYMENTS
+// The public page can only CLAIM "I have paid". A claim is not money: it changes no total, no status and no revenue.
+// The admin sees it and records the payment (or uses "Mark paid", below) once the money has really arrived.
+// ==========================================
+const splitClaimLimiter = createRateLimiter({
+    envKey: "RATE_LIMIT_SPLIT_CLAIM_MAX",
+    defaultMax: 30,
+    message: "Too many payment notices from your network."
+});
+
+router.post("/:id/split-payments", splitClaimLimiter, async (req, res) => {
     try {
         const phone = normalisePhone(req.body && req.body.phone) || String((req.body && req.body.phone) || "").trim();
         if (!phone) return res.status(400).json({ message: "Member phone is required." });
@@ -660,24 +884,96 @@ router.post("/:id/split-payments", async (req, res) => {
         }
         const booking = await Booking.findById(req.params.id);
         if (!booking) return res.status(404).json({ message: "Booking not found." });
-        return await recordSplitPayment(req, res, booking, phone);
+        if (booking.paymentPlan !== "split") {
+            return res.status(400).json({ message: "This booking does not use split payment." });
+        }
+        if (booking.status === "Cancelled") {
+            return res.status(400).json({ message: "This booking was cancelled." });
+        }
+        const member = booking.splitMembers.find((entry) => samePhone(entry.phone, phone));
+        if (!member) return res.status(404).json({ message: "Split member not found." });
+        if (member.paid) return res.status(400).json({ message: "This member has already paid." });
+
+        await Booking.updateOne(
+            { _id: booking._id },
+            { $set: { "splitMembers.$[m].claimedAt": new Date() } },
+            { arrayFilters: [{ "m.phone": member.phone, "m.paid": false, "m.claimedAt": null }] }
+        );
+        const fresh = await Booking.findById(booking._id);
+        const turfDoc = await Turf.findById(fresh.turf);
+        await notifyOwner("SPLIT_PAYMENT", turfDoc, fresh, { memberName: `${member.name || member.phone} says they have paid (not yet confirmed)`, amount: fresh.perPersonAmount });
+        return res.json({
+            claimed: true,
+            message: "Thanks! The venue will confirm your payment once it has been received.",
+            booking: { ...fresh.toObject(), payment: paymentSummary(fresh) }
+        });
     } catch (error) {
         res.status(500).json({ message: safeMessage(error) });
     }
 });
 
-// Admin confirms they have received a teammate's share.
+// Admin confirms they have received a teammate's share. For a booking with a payment record this records that
+// teammate's share (what is still unpaid of it) as a payment; the optional body {method, reference, amount, requestId}
+// refines it. Older bookings (no payment record) keep the old behaviour: the teammate is only ticked as paid.
 router.put("/:id/split/:phone/paid", protect, async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Booking not found." });
         }
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).select("+payments");
         if (!booking) return res.status(404).json({ message: "Booking not found." });
-        return await recordSplitPayment(req, res, booking, req.params.phone);
+        if (booking.paymentPlan !== "split") return res.status(400).json({ message: "This booking does not use split payment." });
+        if (booking.status === "Cancelled") return res.status(400).json({ message: "This booking was cancelled." });
+
+        const member = booking.splitMembers.find((m) => samePhone(m.phone, req.params.phone));
+        if (!member) return res.status(404).json({ message: "Split member not found." });
+        if (member.paid) return res.status(400).json({ message: "This member has already paid." });
+
+        if (!L.isLedger(booking)) {
+            // Older booking: there is no payment record to add to. Tick the teammate, once, atomically.
+            const ticked = await Booking.updateOne(
+                { _id: booking._id, status: { $ne: "Cancelled" } },
+                { $set: { "splitMembers.$[m].paid": true, "splitMembers.$[m].paidAt": new Date() } },
+                { arrayFilters: [{ "m.phone": member.phone, "m.paid": false }] }
+            );
+            if (ticked.modifiedCount !== 1) return res.status(400).json({ message: "This member has already paid." });
+            let fresh = await Booking.findById(booking._id);
+            const everyonePaid = fresh.splitMembers.length > 0 && fresh.splitMembers.every((m) => m.paid);
+            await Booking.updateOne({ _id: fresh._id }, { $set: { splitPaymentStatus: everyonePaid ? "Completed" : "Pending", ...(everyonePaid ? { status: "Confirmed" } : {}) } });
+            fresh = await Booking.findById(booking._id);
+            emit(req, "booking:split-payment", { booking: String(fresh._id), phone: member.phone, status: fresh.status, splitPaymentStatus: fresh.splitPaymentStatus });
+            const turfDoc = await Turf.findById(fresh.turf);
+            await notifyOwner("SPLIT_PAYMENT", turfDoc, fresh, { memberName: member.name || member.phone, amount: fresh.perPersonAmount });
+            if (everyonePaid) await notifyOwner("PAYMENT_COMPLETE", turfDoc, fresh);
+            return res.json({ booking: { ...fresh.toObject(), payment: paymentSummary(fresh) } });
+        }
+
+        const total = L.round2(Number(booking.totalAmount) || 0);
+        const pending = Math.max(0, L.round2(total - L.netHeld(booking)));
+        const share = Math.min(Number(booking.perPersonAmount) || 0, pending);
+        const body = { method: "Cash", ...(req.body && typeof req.body === "object" ? req.body : {}) };
+        if (body.amount === undefined || body.amount === null || body.amount === "") body.amount = share;
+        const parsed = L.parseEntryBody(body, { kind: "payment" });
+        if (!parsed.ok) return res.status(pending <= 0 ? 409 : 400).json({ message: pending <= 0 ? "This booking is already fully paid." : parsed.message });
+        const entry = parsed.entry;
+        entry.payerPhone = normalisePhone(member.phone) || member.phone;
+        entry.payerName = entry.payerName || member.name || "";
+        if (!entry.requestId) {
+            // One share per teammate: two admins pressing "Mark paid" together produce the same label, so the second
+            // is recognised as a repeat. A refunded share may be paid again (the label moves on after each refund).
+            const refunds = (booking.payments || []).filter((p) => p.kind === "refund" && samePhone(p.payerPhone, entry.payerPhone)).length;
+            entry.requestId = `share-${entry.payerPhone}-${refunds}`;
+        }
+        return await recordPayment(req, res, booking, entry, { source: "split-share", member });
     } catch (error) {
         res.status(500).json({ message: safeMessage(error) });
     }
+});
+
+// Whether booking is switched on, and why not (the start-up check of the unique slot index). Admin only.
+router.get("/safety-status", protect, (req, res) => {
+    const guard = req.app.get("bookingGuard");
+    res.json(guard ? guard.status() : { ready: true, state: "no-guard", message: "No start-up check is configured." });
 });
 
 
@@ -723,10 +1019,15 @@ router.put("/:id/cancel", protect, async (req, res) => {
         // Frees add-ons (photographer/coach slots, equipment stock) and gives
         // back any coupon that was used.
         const updatedBooking = await applyCancellation(req, booking);
+        // Read the money position again: a payment may have been recorded a moment ago. Cancelling never refunds by
+        // itself; money still held is reported as refundDue until an admin records the refund.
+        const payment = paymentSummary(await Booking.findById(booking._id));
 
         res.json({
             message: "Booking cancelled successfully",
-            booking: updatedBooking
+            booking: updatedBooking,
+            payment,
+            refundDue: payment.refundDue
         });
 
     } catch (error) {
@@ -800,7 +1101,14 @@ router.put("/:id/cancel-mine", bookingCancelLimiter, async (req, res) => {
         }
 
         const saved = await applyCancellation(req, booking);
-        res.json({ message: "Booking cancelled. The slot is open for others again.", booking: saved });
+        const payment = paymentSummary(await Booking.findById(booking._id));
+        res.json({
+            message: payment.refundDue > 0
+                ? `Booking cancelled. The slot is open for others again. The venue will contact you about your refund of ₹${payment.refundDue}.`
+                : "Booking cancelled. The slot is open for others again.",
+            booking: saved,
+            refundDue: payment.refundDue
+        });
 
     } catch (error) {
         res.status(500).json({ message: safeMessage(error) });

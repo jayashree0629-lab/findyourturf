@@ -19,6 +19,9 @@ const connectDB = require("./config/db");
 const seedAdmin = require("./config/seedAdmin");
 const seedTurfs = require("./config/seedTurfs");
 const seedAddons = require("./config/seedAddons");
+const mongoose = require("mongoose");
+const Booking = require("./models/Booking");
+const { createBookingIndexGuard } = require("./utils/bookingIndexGuard");
 
 const app = express();
 const server = http.createServer(app);
@@ -233,6 +236,14 @@ async function startServer() {
     await seedAdmin();
     await seedTurfs();
     await seedAddons();
+
+    // Booking is switched on only after the unique slot index is verified (see utils/bookingIndexGuard.js). If that
+    // fails the site still starts; creating a booking answers 503 "paused" and the reason is logged.
+    const bookingGuard = createBookingIndexGuard({
+      getCollection: () => mongoose.connection.db.collection(Booking.collection.name),
+    });
+    app.set("bookingGuard", bookingGuard);
+    await bookingGuard.start();
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log("----------------------------------");

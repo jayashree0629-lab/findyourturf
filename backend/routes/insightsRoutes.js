@@ -10,6 +10,7 @@ const Coupon = require("../models/Coupon");
 const OwnerNotification = require("../models/OwnerNotification");
 const TurfOwner = require("../models/TurfOwner");
 const { paymentSummary } = require("../utils/payments");
+const { HELD_EXPR } = require("../utils/paymentLedger");
 const protect = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -63,7 +64,7 @@ router.get("/summary", protect, async (req, res) => {
             Booking.countDocuments({ status: "Cancelled" }),
             Booking.aggregate([
                 { $match: active },
-                { $group: { _id: null, revenue: { $sum: "$totalAmount" }, discounts: { $sum: "$discountAmount" } } }
+                { $group: { _id: null, revenue: { $sum: HELD_EXPR }, discounts: { $sum: "$discountAmount" }, booked: { $sum: "$totalAmount" } } }
             ]),
             Booking.aggregate([
                 { $match: { ...active, createdAt: { $gte: weekStart } } },
@@ -71,13 +72,13 @@ router.get("/summary", protect, async (req, res) => {
                     $group: {
                         _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: TZ } },
                         bookings: { $sum: 1 },
-                        revenue: { $sum: "$totalAmount" }
+                        revenue: { $sum: HELD_EXPR }
                     }
                 }
             ]),
             Booking.aggregate([
                 { $match: active },
-                { $group: { _id: "$turf", bookings: { $sum: 1 }, revenue: { $sum: "$totalAmount" } } },
+                { $group: { _id: "$turf", bookings: { $sum: 1 }, revenue: { $sum: HELD_EXPR } } },
                 { $sort: { revenue: -1 } },
                 { $limit: 5 },
                 { $lookup: { from: Turf.collection.name, localField: "_id", foreignField: "_id", as: "turf" } }
@@ -141,7 +142,9 @@ router.get("/summary", protect, async (req, res) => {
                 cancelled: cancelledBookings
             },
             revenue: {
+                // Money actually received (net of refunds). "booked" is the value of the bookings, received or not.
                 total: revenueAgg[0] ? revenueAgg[0].revenue : 0,
+                booked: revenueAgg[0] ? revenueAgg[0].booked : 0,
                 discountsGiven: revenueAgg[0] ? revenueAgg[0].discounts : 0
             },
             week,

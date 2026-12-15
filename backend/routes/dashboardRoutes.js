@@ -1,4 +1,5 @@
 const express = require("express");
+const { HELD_EXPR } = require("../utils/paymentLedger");
 const Event = require("../models/Event");
 const User = require("../models/User");
 const Turf = require("../models/Turf");
@@ -102,15 +103,17 @@ router.get("/stats", protect, async (req, res) => {
 
         const revenueData = await Booking.aggregate([
             {
+                // Money actually received (recorded payments minus refunds) on bookings that are not cancelled.
+                // A booking being "Confirmed" is not proof of payment, so it is no longer used for revenue.
                 $match: {
-                    status: "Confirmed"
+                    status: { $ne: "Cancelled" }
                 }
             },
             {
                 $group: {
                     _id: null,
                     totalRevenue: {
-                        $sum: "$totalAmount"
+                        $sum: HELD_EXPR
                     }
                 }
             }
