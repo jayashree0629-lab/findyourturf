@@ -83,6 +83,8 @@ A blocked number **cannot make anything new**; the server answers **403** `{ cod
 
 It does **not** cancel or change any existing booking, registration or post; the player can still sign in, see their bookings and cancel their own. The player app should show the `message` it receives. The number is matched however it is written (`+91 98765 43210`, `09876543210`). A block follows the **mobile number** (there is no player login), and only players who have a visitor record can be blocked.
 
+> **Known limitation (accepted for now):** because a block follows the mobile number, **a person who uses a different mobile number is not blocked**; they can register, book and post under the new number. The block also does not stop someone typing another person's number. Stronger protection (verified phone numbers / sign-in with a code) is a later step.
+
 ## Older lists — optional paging (additive)
 
 `GET /api/users` and `GET /api/bookings` accept `?page=1&limit=50` (limit max 200); the total is in the `X-Total-Count` header. **Without** `page`/`limit` the reply is the whole list exactly as before. `GET /api/visitors` (already paged) now also returns `blocked` per visitor and `contactHidden`.

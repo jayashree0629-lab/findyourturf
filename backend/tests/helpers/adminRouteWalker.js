@@ -13,6 +13,7 @@ const ROUTES_DIR = path.join(__dirname, "..", "..", "routes");
 const MOUNTS = {
     "addonRoutes.js": [[null, "/api/addons"]],
     "adminPlayerRoutes.js": [[null, "/api/admin/players"]],
+    "adminRegistrationRoutes.js": [[null, "/api/admin/registrations"]],
     "adminRoutes.js": [[null, "/api/admin"]],
     "authRoutes.js": [[null, "/api/auth"]],
     "bookingRoutes.js": [[null, "/api/bookings"]],

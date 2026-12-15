@@ -112,10 +112,20 @@ const eventSchema = new mongoose.Schema(
             default: "Upcoming"
         },
 
+        // Number of registrations that hold a seat (status Pending or Confirmed). Kept exact by utils/registrationSeats.js
+        // and repaired by POST /api/admin/registrations/repair-counters. Never set from a request body.
         registrationsCount: {
             type: Number,
             default: 0,
             min: 0
+        },
+
+        // "Deleted" events that still have registrations are ARCHIVED, not removed: hidden from the public lists, registrations
+        // and their history kept. Never set from a request body.
+        deletedAt: { type: Date, default: null },
+        deletedBy: {
+            type: new mongoose.Schema({ adminId: mongoose.Schema.Types.ObjectId, email: String }, { _id: false }),
+            default: undefined
         }
     },
     {

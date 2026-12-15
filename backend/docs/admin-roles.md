@@ -47,6 +47,9 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `registrations.confirm` | ✔ | ✔ | ✔ |
 | `registrations.edit` | ✔ | ✔ | – |
 | `registrations.delete` | ✔ | ✔ | – |
+| `registrations.fee` | ✔ | ✔ | ✔ |
+| `registrations.feeAdjust` | ✔ | ✔ | – |
+| `registrations.repair` | ✔ | ✔ | – |
 | `liveMatches.run` | ✔ | ✔ | ✔ |
 | `liveMatches.delete` | ✔ | ✔ | – |
 | `community.moderate` | ✔ | ✔ | ✔ |
@@ -74,6 +77,14 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `POST /api/admin/players/:id/notes` | `players.notes` | ✔ | ✔ | – |
 | `POST /api/admin/players/:id/block` | `players.block` | ✔ | ✔ | – |
 | `POST /api/admin/players/:id/unblock` | `players.block` | ✔ | ✔ | – |
+| `GET /api/admin/registrations` | `registrations.view` | ✔ | ✔ | ✔ |
+| `GET /api/admin/registrations/summary` | `registrations.view` | ✔ | ✔ | ✔ |
+| `POST /api/admin/registrations/repair-counters` | `registrations.repair` | ✔ | ✔ | – |
+| `POST /api/admin/registrations/events/:eventId/promote-next` | `registrations.edit` | ✔ | ✔ | – |
+| `GET /api/admin/registrations/:id` | `registrations.view` | ✔ | ✔ | ✔ |
+| `POST /api/admin/registrations/:id/fees` | `registrations.fee` | ✔ | ✔ | ✔ |
+| `POST /api/admin/registrations/:id/fee-refunds` | `registrations.feeAdjust` | ✔ | ✔ | – |
+| `POST /api/admin/registrations/:id/fee-waiver` | `registrations.feeAdjust` | ✔ | ✔ | – |
 | `GET /api/admin/me` | `account.self` | ✔ | ✔ | ✔ |
 | `POST /api/admin/me/sign-out-everywhere` | `account.self` | ✔ | ✔ | ✔ |
 | `GET /api/admin/team` | `team.view` | ✔ | – | – |
@@ -109,6 +120,7 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `POST /api/events` | `events.manage` | ✔ | ✔ | – |
 | `PUT /api/events/:id` | `events.manage` | ✔ | ✔ | – |
 | `DELETE /api/events/:id` | `events.delete` | ✔ | ✔ | – |
+| `POST /api/events/:id/restore` | `events.delete` | ✔ | ✔ | – |
 | `GET /api/insights/summary` | `dashboard.view` | ✔ | ✔ | ✔ |
 | `POST /api/live-matches` | `liveMatches.run` | ✔ | ✔ | ✔ |
 | `GET /api/live-matches/admin` | `liveMatches.run` | ✔ | ✔ | ✔ |

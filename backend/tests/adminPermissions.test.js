@@ -63,7 +63,7 @@ const EXPECTED = {
     "turfs.manage": "OM-", "turfs.delete": "OM-", "owners.manage": "OM-", "ownerAlerts.manage": "OMS",
     "addons.view": "OMS", "addons.manage": "OM-", "coupons.view": "OMS", "coupons.manage": "OM-", "coupons.delete": "OM-",
     "events.manage": "OM-", "events.delete": "OM-", "tournaments.score": "OMS", "tournaments.manage": "OM-",
-    "registrations.view": "OMS", "registrations.confirm": "OMS", "registrations.edit": "OM-", "registrations.delete": "OM-",
+    "registrations.view": "OMS", "registrations.confirm": "OMS", "registrations.edit": "OM-", "registrations.delete": "OM-", "registrations.fee": "OMS", "registrations.feeAdjust": "OM-", "registrations.repair": "OM-",
     "liveMatches.run": "OMS", "liveMatches.delete": "OM-",
     "community.moderate": "OMS", "players.view": "OMS", "players.contact": "OM-", "players.notes": "OM-", "players.block": "OM-", "players.manage": "OM-",
     "enquiries.view": "OMS", "enquiries.manage": "OMS", "enquiries.idProof": "OMS", "enquiries.delete": "OM-"
@@ -110,6 +110,14 @@ const GUARDED = [
     ["POST /api/admin/players/:id/notes", "players.notes"],
     ["POST /api/admin/players/:id/block", "players.block"],
     ["POST /api/admin/players/:id/unblock", "players.block"],
+    ["GET /api/admin/registrations", "registrations.view"],
+    ["GET /api/admin/registrations/summary", "registrations.view"],
+    ["POST /api/admin/registrations/repair-counters", "registrations.repair"],
+    ["POST /api/admin/registrations/events/:eventId/promote-next", "registrations.edit"],
+    ["GET /api/admin/registrations/:id", "registrations.view"],
+    ["POST /api/admin/registrations/:id/fees", "registrations.fee"],
+    ["POST /api/admin/registrations/:id/fee-refunds", "registrations.feeAdjust"],
+    ["POST /api/admin/registrations/:id/fee-waiver", "registrations.feeAdjust"],
     ["GET /api/admin/me", "account.self"],
     ["POST /api/admin/me/sign-out-everywhere", "account.self"],
     ["GET /api/admin/team", "team.view"],
@@ -145,6 +153,7 @@ const GUARDED = [
     ["POST /api/events", "events.manage"],
     ["PUT /api/events/:id", "events.manage"],
     ["DELETE /api/events/:id", "events.delete"],
+    ["POST /api/events/:id/restore", "events.delete"],
     ["GET /api/insights/summary", "dashboard.view"],
     ["POST /api/live-matches", "liveMatches.run"],
     ["GET /api/live-matches/admin", "liveMatches.run"],
@@ -275,7 +284,7 @@ test("every permission in the table is used by at least one route, except the tw
 test("route x role: all admin routes x 5 kinds of account answer exactly as the matrix says", async () => {
     // the bookings cancel route has an extra limit for staff; it is tested on its own below
     const origFind = Booking.findById;
-    Booking.findById = () => ({ select() { return this; }, lean: async () => ({ bookingDate: new Date() }) });
+    Booking.findById = () => ({ select() { return this; }, lean: async () => ({ bookingDate: new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00.000Z") }) }); // the playing day is stored as midnight (UTC) of the Coimbatore date
     let checked = 0;
     try {
         for (const entry of ROUTES.filter((r) => r.guarded)) {

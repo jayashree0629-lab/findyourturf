@@ -5,6 +5,7 @@ const Event = require("../models/Event");
 const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
 const playerBlock = require("../utils/playerBlock");
+const seats = require("../utils/registrationSeats");
 const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
@@ -34,7 +35,7 @@ function isRegistrationOpen(status) {
 // INPUT CHECKS
 // Only the fields listed here can ever be written from a request.
 // ==========================================
-const STATUSES = ["Pending", "Confirmed", "Cancelled"];
+const STATUSES = ["Pending", "Confirmed", "Cancelled", "Waitlisted"];
 const PUBLIC_SOURCES = ["Google Form", "Website"];
 const MAX_TEAM_SIZE = 100;
 const MAX_PLAYERS = 100;
@@ -89,10 +90,50 @@ const CHECKS = {
 };
 const REQUIRED = ["teamName", "captainName", "captainEmail", "captainPhone", "teamSize"];
 
+// A private note for the organisers; an empty string clears it.
+function adminNote(value) {
+    if (typeof value !== "string") throw new InputError("The note must be text.");
+    const clean = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g, " ").trim();
+    if (clean.length > 500) throw new InputError("The note is too long (500 characters at most).");
+    return clean;
+}
+
 function check(body, fields) {
     const clean = {};
     for (const field of fields) clean[field] = CHECKS[field](body[field]);
     return clean;
+}
+
+// The reply to the person who registered: the same fields as before, without the internal ones.
+function publicShape(registration) {
+    const plain = registration.toObject ? registration.toObject() : registration;
+    const { captainPhoneKey, teamNameKey, feeEntries, feeReceived, feeRefunded, feeNet, feeWaived, adminNote, ...rest } = plain;
+    return rest;
+}
+
+function duplicateReply(res, duplicate) {
+    return res.status(409).json({
+        success: false,
+        message: duplicate.sameTeam
+            ? "A team with this name is already registered for this tournament. Please choose a different team name."
+            : "This mobile number has already registered a team for this tournament.",
+        code: "DUPLICATE_REGISTRATION",
+        error: "Duplicate registration"
+    });
+}
+
+// Optional ?status=&page=&limit= on the two older lists. Without page / limit the whole list is returned, as before.
+function listOptions(query, base = {}) {
+    const filter = { ...base };
+    if (typeof query.status === "string" && STATUSES.includes(query.status)) filter.status = query.status;
+    const paged = query.page !== undefined || query.limit !== undefined;
+    return {
+        filter,
+        paging: paged ? {
+            limit: Math.min(200, Math.max(1, parseInt(query.limit, 10) || 50)),
+            page: Math.min(1000, Math.max(1, parseInt(query.page, 10) || 1))
+        } : null
+    };
 }
 
 const notFound = (res) => res.status(404).json({
@@ -120,8 +161,8 @@ router.post("/", async (req, res) => {
         // A blocked player cannot make a NEW registration (existing ones are left as they are).
         if (await playerBlock.refuse(res, fields.captainPhone, "registration")) return;
 
-        // Check whether event exists
-        const existingEvent = await Event.findById(event);
+        // Check whether event exists (an archived event counts as gone for the public)
+        const existingEvent = await Event.findOne({ _id: event, deletedAt: null });
 
         if (!existingEvent) {
             return res.status(404).json({
@@ -137,21 +178,42 @@ router.post("/", async (req, res) => {
             });
         }
 
-        // Every new registration waits for an admin, whatever the request says.
-        const registration = await Registration.create({ ...fields, event, status: "Pending" });
+        // One live registration per team name and per captain number in an event (a cancelled one does not count).
+        const duplicate = await seats.findDuplicate(event, fields);
+        if (duplicate) return duplicateReply(res, duplicate);
 
-        // Increase registration count
-        await Event.findByIdAndUpdate(
-            event,
-            {
-                $inc: { registrationsCount: 1 }
-            }
-        );
+        // A seat is taken with one atomic update that also checks the limit. Full event: the team goes on the waiting list.
+        await seats.syncCounter(existingEvent);
+        const seatTaken = await seats.reserveSeat(existingEvent);
+        let registration;
+        try {
+            // Every new registration waits for an admin, whatever the request says.
+            registration = await Registration.create({
+                ...fields, event, status: seatTaken ? "Pending" : "Waitlisted",
+                teamNameKey: seats.nameKey(fields.teamName), captainPhoneKey: seats.phoneKey(fields.captainPhone)
+            });
+        } catch (error) {
+            if (seatTaken) await seats.releaseSeat(event);
+            throw error;
+        }
 
+        // Two identical requests at the same moment: the later one steps aside. Its own, just-made record is not erased; it is
+        // kept as Cancelled with a note, so the history is complete and it cannot block anyone.
+        const earlier = await seats.findDuplicate(event, fields, { beforeId: registration._id });
+        if (earlier) {
+            await Registration.updateOne({ _id: registration._id }, { $set: { status: "Cancelled", adminNote: "Duplicate of an earlier registration sent at the same moment (kept for the record)." } });
+            if (seatTaken) await seats.releaseSeat(event);
+            return duplicateReply(res, earlier);
+        }
+
+        const waitlisted = registration.status === "Waitlisted";
         res.status(201).json({
             success: true,
-            message: "Registration created successfully",
-            registration
+            message: waitlisted
+                ? "This tournament is full. Your team is on the waiting list and will be contacted if a place opens up."
+                : "Registration created successfully",
+            waitlisted,
+            registration: publicShape(registration)
         });
 
     } catch (error) {
@@ -170,9 +232,13 @@ router.post("/", async (req, res) => {
 // ==========================================
 router.get("/", protect, requirePermission("registrations.view", { audit: true }), async (req, res) => {
     try {
-        const registrations = await Registration.find()
-            .populate("event", "eventName sport eventDate")
-            .sort({ createdAt: -1 });
+        const { filter, paging } = listOptions(req.query);
+        let query = Registration.find(filter).populate("event", "eventName sport eventDate").sort({ createdAt: -1, _id: 1 });
+        if (paging) {
+            query = query.skip((paging.page - 1) * paging.limit).limit(paging.limit);
+            res.set("X-Total-Count", String(await Registration.countDocuments(filter)));
+        }
+        const registrations = await query;
 
         res.status(200).json({
             success: true,
@@ -200,11 +266,13 @@ router.get("/event/:eventId", protect, requirePermission("registrations.view", {
             return res.status(404).json({ success: false, message: "Event not found" });
         }
 
-        const registrations = await Registration.find({
-            event: req.params.eventId
-        })
-            .populate("event", "eventName sport eventDate")
-            .sort({ createdAt: -1 });
+        const { filter, paging } = listOptions(req.query, { event: req.params.eventId });
+        let query = Registration.find(filter).populate("event", "eventName sport eventDate").sort({ createdAt: -1, _id: 1 });
+        if (paging) {
+            query = query.skip((paging.page - 1) * paging.limit).limit(paging.limit);
+            res.set("X-Total-Count", String(await Registration.countDocuments(filter)));
+        }
+        const registrations = await query;
 
         res.status(200).json({
             success: true,
@@ -264,18 +332,29 @@ router.put("/:id", protect, requirePermission("registrations.confirm", { scope: 
             if (!STATUSES.includes(body.status)) throw new InputError(`Status must be one of: ${STATUSES.join(", ")}.`);
             changes.status = body.status;
         }
+        if (body.adminNote !== undefined) changes.adminNote = adminNote(body.adminNote);
         if (Object.keys(changes).length === 0) throw new InputError("Nothing to update.");
 
-        const registration = await Registration.findByIdAndUpdate(
-            req.params.id,
-            { $set: changes },
-            {
-                new: true,
-                runValidators: true
-            }
-        );
+        const existing = await Registration.findById(req.params.id).select("+captainPhoneKey +teamNameKey");
+        if (!existing) return notFound(res);
 
-        if (!registration) return notFound(res);
+        // Renaming the team or changing the captain's number must not clash with another live registration of the event.
+        if (changes.teamName !== undefined || changes.captainPhone !== undefined) {
+            const teamName = changes.teamName !== undefined ? changes.teamName : existing.teamName;
+            const captainPhone = changes.captainPhone !== undefined ? changes.captainPhone : existing.captainPhone;
+            changes.teamNameKey = seats.nameKey(teamName);
+            changes.captainPhoneKey = seats.phoneKey(captainPhone);
+            const stays = (changes.status || existing.status) !== "Cancelled";
+            const duplicate = stays ? await seats.findDuplicate(existing.event, { teamName, captainPhone }, { excludeId: existing._id }) : null;
+            if (duplicate) return duplicateReply(res, duplicate);
+        }
+
+        // The seat count follows the status: Pending / Confirmed hold a seat, Waitlisted / Cancelled do not.
+        const { status: wantedStatus, ...otherChanges } = changes;
+        const outcome = await seats.changeStatus(existing, wantedStatus || existing.status, otherChanges);
+        if (!outcome.ok) return res.status(outcome.status).json({ success: false, message: outcome.message, code: outcome.code });
+        const registration = outcome.registration;
+        if (wantedStatus && wantedStatus !== existing.status) res.locals.auditDetail = `status ${existing.status} -> ${wantedStatus}`;
 
         res.status(200).json({
             success: true,
@@ -309,13 +388,9 @@ router.delete("/:id", protect, requirePermission("registrations.delete"), async 
 
         await Registration.findByIdAndDelete(req.params.id);
 
-        // Decrease event registration count
-        await Event.findByIdAndUpdate(
-            registration.event,
-            {
-                $inc: { registrationsCount: -1 }
-            }
-        );
+        // Give the seat back (only a Pending / Confirmed registration holds one)
+        if (seats.holdsSeat(registration.status)) await seats.releaseSeat(registration.event);
+        res.locals.auditDetail = `registration deleted (was ${registration.status})`;
 
         res.status(200).json({
             success: true,

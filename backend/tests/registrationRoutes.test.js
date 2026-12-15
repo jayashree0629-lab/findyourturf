@@ -6,7 +6,6 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const Registration = require("../models/Registration");
-const Event = require("../models/Event");
 
 mongoose.set("bufferCommands", false);
 process.env.JWT_SECRET = "test-only-secret-not-used-anywhere-else";
@@ -17,29 +16,12 @@ const TEST_ADMIN_ID = "a".repeat(24);
 Admin_.findById = () => ({ select() { return this; }, lean: async () => ({ _id: TEST_ADMIN_ID, name: "Test Admin", email: "admin@example.test", active: true, tokenVersion: 0 }) });
 
 
-const EVENT = "507f1f77bcf86cd799439011";
-const REG = "507f1f77bcf86cd799439022";
+const { install } = require("./helpers/memoryRegistrationStore");
+const store = install();
+let EVENT, REG; // set before every test
 const MISSING = "507f1f77bcf86cd799439099";
-const stored = { _id: REG, event: EVENT, teamName: "Old Team", captainPhone: "9000000009", status: "Pending" };
-
-let calls; // every database call: [name, ...arguments]
-let eventStatus;
-const query = (value) => {
-    const q = { populate: () => q, sort: () => q, then: (ok, fail) => Promise.resolve(value).then(ok, fail) };
-    return q;
-};
-Event.findById = async (id) => { calls.push(["Event.findById", id]); return id === EVENT ? { _id: EVENT, status: eventStatus } : null; };
-Event.findByIdAndUpdate = async (...a) => { calls.push(["Event.update", ...a]); };
-Registration.create = async (doc) => {
-    calls.push(["create", doc]);
-    const real = new Registration(doc);
-    await real.validate(); // the real schema rules still apply
-    return real;
-};
-Registration.find = (filter) => { calls.push(["find", filter]); return query([stored]); };
-Registration.findById = (id) => { calls.push(["findById", id]); return query(id === REG ? stored : null); };
-Registration.findByIdAndUpdate = async (id, update) => { calls.push(["update", id, update]); return id === REG ? { ...stored, ...update.$set } : null; };
-Registration.findByIdAndDelete = async (id) => { calls.push(["delete", id]); };
+const snapshot = () => JSON.stringify([store.events, store.registrations]);
+const eventRow = () => store.event(EVENT);
 
 let server;
 let base;
@@ -51,7 +33,12 @@ test.before(async () => {
     base = `http://127.0.0.1:${server.address().port}`;
 });
 test.after(() => server.close());
-test.beforeEach(() => { calls = []; eventStatus = "Upcoming"; });
+test.beforeEach(() => {
+    store.events.length = 0;
+    store.registrations.length = 0;
+    EVENT = store.addEvent({ maxTeams: 16, registrationsCount: 1 });
+    REG = store.addRegistration(EVENT, { teamName: "Old Team", captainPhone: "9000000009" });
+});
 
 const token = () => jwt.sign({ adminId: TEST_ADMIN_ID }, process.env.JWT_SECRET);
 const call = (method, path, { auth, body } = {}) =>
@@ -64,8 +51,7 @@ const valid = () => ({
     event: EVENT, teamName: "Test Team", captainName: "Test Captain", captainEmail: "Captain@Example.test",
     captainPhone: "+91 90000 00001", teamSize: 5, players: [{ name: "One", phone: "9000000002" }]
 });
-const created = () => calls.find(([name]) => name === "create")?.[1];
-const writes = () => calls.filter(([name]) => ["create", "update", "delete", "Event.update"].includes(name));
+const created = () => store.registrations[store.registrations.length - 1];
 
 // ---------- public submission ----------
 test("public: a team can register without logging in", async () => {
@@ -75,8 +61,11 @@ test("public: a team can register without logging in", async () => {
     assert.equal(body.success, true);
     assert.equal(body.registration.status, "Pending");
     assert.equal(created().captainEmail, "captain@example.test");
-    assert.deepEqual(created().players, [{ name: "One", phone: "9000000002" }]);
-    assert.deepEqual(calls.find(([n]) => n === "Event.update").slice(1), [EVENT, { $inc: { registrationsCount: 1 } }]);
+    assert.deepEqual(created().players.map(({ name, phone }) => ({ name, phone })), [{ name: "One", phone: "9000000002" }]);
+    assert.equal(eventRow().registrationsCount, 2); // one seat taken
+    assert.equal(body.waitlisted, false);
+    // the reply carries no internal fields
+    for (const hidden of ["captainPhoneKey", "teamNameKey", "feeEntries", "feeReceived", "adminNote"]) assert.equal(hidden in body.registration, false, hidden);
 });
 
 for (const status of ["Confirmed", "Cancelled", "confirmed", null, ["Confirmed"], { $set: "Confirmed" }]) {
@@ -95,8 +84,13 @@ test("even an admin's new registration starts as Pending", async () => {
 
 test("public: fields that are not on the list are never saved", async () => {
     await call("POST", "", { body: { ...valid(), _id: REG, createdAt: "2000-01-01", source: "Admin", paid: true, players: [{ name: "One", role: "admin" }] } });
-    assert.deepEqual(Object.keys(created()).sort(), ["captainEmail", "captainName", "captainPhone", "event", "players", "status", "teamName", "teamSize"]);
-    assert.deepEqual(created().players, [{ name: "One" }]);
+    const row = created();
+    assert.notEqual(String(row._id), REG);
+    assert.notEqual(row.source, "Admin");
+    assert.equal("paid" in row, false);
+    assert.notEqual(new Date(row.createdAt).getFullYear(), 2000);
+    assert.deepEqual(row.players.map((p) => ({ name: p.name, phone: p.phone })), [{ name: "One", phone: undefined }]);
+    assert.equal("role" in row.players[0], false);
 });
 
 test("public: outside forms keep their source, numeric text and no player list", async () => {
@@ -106,6 +100,7 @@ test("public: outside forms keep their source, numeric text and no player list",
     assert.equal(created().source, "Google Form");
     assert.equal(created().teamSize, 7);
     assert.equal(created().captainPhone, "9000000001");
+    assert.deepEqual([...(created().players || [])], []);
 });
 
 test("public: control characters and surrounding spaces are removed", async () => {
@@ -135,20 +130,23 @@ const INVALID = {
 };
 for (const [label, change] of Object.entries(INVALID)) {
     test(`invalid: ${label} is refused and nothing is saved`, async () => {
+        const before = snapshot();
         const res = await call("POST", "", { body: change === undefined ? undefined : { ...valid(), ...change } });
         assert.equal(res.status, 400);
         assert.equal((await res.json()).success, false);
-        assert.deepEqual(writes(), []);
+        assert.equal(snapshot(), before);
     });
 }
 
 test("invalid: an unknown event is 404, a closed one is 403", async () => {
+    const before = snapshot();
     assert.equal((await call("POST", "", { body: { ...valid(), event: MISSING } })).status, 404);
     for (const status of ["Ongoing", "Completed", "Cancelled"]) {
-        eventStatus = status;
+        eventRow().status = status;
         assert.equal((await call("POST", "", { body: valid() })).status, 403, status);
     }
-    assert.deepEqual(writes(), []);
+    eventRow().status = "Upcoming";
+    assert.equal(snapshot().replace(/"status":"Upcoming"/g, ""), before.replace(/"status":"Upcoming"/g, ""));
 });
 
 test("public: a database failure does not reveal its details", async () => {
@@ -164,17 +162,18 @@ test("public: a database failure does not reveal its details", async () => {
 });
 
 // ---------- admin only ----------
-const PRIVATE = [["GET", ""], ["GET", `/event/${EVENT}`], ["GET", `/${REG}`], ["PUT", `/${REG}`], ["DELETE", `/${REG}`]];
+const PRIVATE = () => [["GET", ""], ["GET", `/event/${EVENT}`], ["GET", `/${REG}`], ["PUT", `/${REG}`], ["DELETE", `/${REG}`]];
 
 test("unauthorized: listing, reading, editing and deleting need a login", async () => {
+    const before = snapshot();
     for (const auth of [undefined, "not-a-token", jwt.sign({ adminId: "x" }, "some-other-secret")]) {
-        for (const [method, path] of PRIVATE) {
+        for (const [method, path] of PRIVATE()) {
             const res = await call(method, path, { auth, body: method === "PUT" ? { status: "Confirmed" } : undefined });
             assert.equal(res.status, 401, `${method} ${path}`);
-            assert.equal((await res.text()).includes(stored.captainPhone), false);
+            assert.equal((await res.text()).includes("9000000009"), false);
         }
     }
-    assert.deepEqual(calls, []);
+    assert.equal(snapshot(), before);
 });
 
 test("authorized: an admin can list and read registrations", async () => {
@@ -185,23 +184,30 @@ test("authorized: an admin can confirm and edit; other fields are ignored", asyn
     const res = await call("PUT", `/${REG}`, { auth: token(), body: { status: "Confirmed", teamName: "New Name", event: MISSING, _id: MISSING, createdAt: "2000-01-01" } });
     assert.equal(res.status, 200);
     assert.equal((await res.json()).registration.status, "Confirmed");
-    assert.deepEqual(calls.find(([n]) => n === "update")[2], { $set: { teamName: "New Name", status: "Confirmed" } });
+    const row = store.reg(REG);
+    assert.equal(row.teamName, "New Name");
+    assert.equal(row.status, "Confirmed");
+    assert.equal(String(row.event), EVENT);   // the event cannot be moved
+    assert.equal(row.teamNameKey, "new name");
+    assert.equal(eventRow().registrationsCount, 1); // Pending -> Confirmed keeps its one seat
 });
 
 test("invalid: bad edits by an admin change nothing", async () => {
+    const before = snapshot();
     for (const body of [{}, { event: MISSING }, { status: "Paid" }, { teamSize: -1 }, { $unset: { captainPhone: 1 } }, { teamName: { $gt: "" } }]) {
         assert.equal((await call("PUT", `/${REG}`, { auth: token(), body })).status, 400, JSON.stringify(body));
     }
-    assert.deepEqual(writes(), []);
+    assert.equal(snapshot(), before);
 });
 
 test("authorized: deleting lowers the event's count", async () => {
     assert.equal((await call("DELETE", `/${REG}`, { auth: token() })).status, 200);
-    assert.deepEqual(calls.find(([n]) => n === "delete"), ["delete", REG]);
-    assert.deepEqual(calls.find(([n]) => n === "Event.update").slice(1), [EVENT, { $inc: { registrationsCount: -1 } }]);
+    assert.equal(store.reg(REG), undefined);
+    assert.equal(eventRow().registrationsCount, 0);
 });
 
 test("invalid: unknown and malformed ids are 404 and change nothing", async () => {
+    const before = snapshot();
     for (const id of [MISSING, "not-an-id"]) {
         for (const method of ["GET", "PUT", "DELETE"]) {
             const res = await call(method, `/${id}`, { auth: token(), body: method === "PUT" ? { status: "Confirmed" } : undefined });
@@ -209,5 +215,5 @@ test("invalid: unknown and malformed ids are 404 and change nothing", async () =
         }
     }
     assert.equal((await call("GET", "/event/not-an-id", { auth: token() })).status, 404);
-    assert.equal(calls.some(([n]) => n === "delete" || n === "Event.update"), false);
+    assert.equal(snapshot(), before);
 });

@@ -65,6 +65,9 @@ const PERMISSIONS = Object.freeze({
     "registrations.confirm": ALL,        // staff may only set a registration to Confirmed (see registrations.edit)
     "registrations.edit": OWNER_MANAGER, // change details, cancel, any other status
     "registrations.delete": OWNER_MANAGER,
+    "registrations.fee": ALL,            // record an entry fee that was handed over (record-keeping only, no online payment)
+    "registrations.feeAdjust": OWNER_MANAGER, // give an entry fee back, waive or un-waive it
+    "registrations.repair": OWNER_MANAGER,    // recount the seats taken in an event
 
     // --- Live Matches
     "liveMatches.run": ALL,              // create, edit, score, finish
