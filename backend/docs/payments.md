@@ -41,3 +41,7 @@ Read-only history, totals, refunds due, claims, unverified and ledger-check rout
 ## Reports and exports (P4 Step 6)
 
 Reports and CSV exports use the same ledger figures; see `admin-reports-exports-api.md`.
+
+## Activity log, alerts, sign-in locks (P4 Step 7)
+
+See `admin-activity-notifications-api.md`.

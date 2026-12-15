@@ -29,6 +29,7 @@ const { normalisePhone } = require("../utils/phone");
 const { phoneFor } = require("../utils/playerPrivacy");
 const L = require("../utils/paymentLedger");
 const { paymentSummary } = require("../utils/payments");
+const alerts = require("../utils/adminAlerts");
 
 const router = express.Router();
 
@@ -373,6 +374,7 @@ router.get("/reconcile", protect, requirePermission("finance.view", { audit: tru
             if (!r.consistent) bad.push({ booking: String(b._id), receivedTotal: r.receivedTotal, refundedTotal: r.refundedTotal, linesPayments: r.payments, linesRefunds: r.refunds });
         }
         res.locals.auditDetail = `ledger check: ${bad.length} of ${checked} booking(s) disagree`;
+        for (const b of bad.slice(0, 20)) alerts.raise("ledger_mismatch", { targets: { booking: b.booking }, dedupe: b.booking });
         res.json({ success: true, checked, consistent: bad.length === 0, inconsistent: bad.length, bookings: bad.slice(0, 50), truncated });
     } catch (error) {
         console.error("Ledger check failed:", error && error.name);

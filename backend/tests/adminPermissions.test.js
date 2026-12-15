@@ -57,7 +57,7 @@ async function through(entry, who, { params = {}, body = {} } = {}) {
 // R = rows are permissions; columns owner / manager / staff. This copy is deliberately separate from utils/adminPermissions.js:
 // changing who may do something now needs a change in BOTH places, so it cannot happen by accident.
 const EXPECTED = {
-    "account.self": "OMS", "team.view": "O--", "team.manage": "O--", "dashboard.view": "OMS", "system.view": "OM-", "finance.view": "OM-", "reports.view": "OM-", "exports.run": "OM-",
+    "account.self": "OMS", "team.view": "O--", "team.manage": "O--", "dashboard.view": "OMS", "system.view": "OM-", "finance.view": "OM-", "activity.view": "O--", "notifications.view": "OMS", "reports.view": "OM-", "exports.run": "OM-",
     "bookings.view": "OMS", "bookings.confirm": "OMS", "bookings.cancel": "OMS", "bookings.cancelAny": "OM-",
     "payments.view": "OMS", "payments.record": "OMS", "payments.refund": "OM-", "payments.acceptLegacy": "OM-",
     "turfs.manage": "OM-", "turfs.delete": "OM-", "owners.manage": "OM-", "ownerAlerts.manage": "OMS",
@@ -142,6 +142,12 @@ const GUARDED = [
     ["GET /api/admin/exports/refunds.csv", "exports.run"],
     ["GET /api/admin/exports/registrations.csv", "exports.run"],
     ["GET /api/admin/exports/addon-orders.csv", "exports.run"],
+    ["GET /api/admin/activity", "activity.view"],
+    ["GET /api/admin/activity/summary", "activity.view"],
+    ["GET /api/admin/notifications", "notifications.view"],
+    ["GET /api/admin/notifications/count", "notifications.view"],
+    ["POST /api/admin/notifications/read-all", "notifications.view"],
+    ["POST /api/admin/notifications/:id/read", "notifications.view"],
     ["GET /api/admin/me", "account.self"],
     ["POST /api/admin/me/sign-out-everywhere", "account.self"],
     ["GET /api/admin/team", "team.view"],

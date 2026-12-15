@@ -20,6 +20,8 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `team.manage` | ✔ | – | – |
 | `account.self` | ✔ | ✔ | ✔ |
 | `dashboard.view` | ✔ | ✔ | ✔ |
+| `activity.view` | ✔ | – | – |
+| `notifications.view` | ✔ | ✔ | ✔ |
 | `reports.view` | ✔ | ✔ | – |
 | `exports.run` | ✔ | ✔ | – |
 | `system.view` | ✔ | ✔ | – |
@@ -113,6 +115,12 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `GET /api/admin/exports/refunds.csv` | `exports.run` | ✔ | ✔ | – |
 | `GET /api/admin/exports/registrations.csv` | `exports.run` | ✔ | ✔ | – |
 | `GET /api/admin/exports/addon-orders.csv` | `exports.run` | ✔ | ✔ | – |
+| `GET /api/admin/activity` | `activity.view` | ✔ | – | – |
+| `GET /api/admin/activity/summary` | `activity.view` | ✔ | – | – |
+| `GET /api/admin/notifications` | `notifications.view` | ✔ | ✔ | ✔ |
+| `GET /api/admin/notifications/count` | `notifications.view` | ✔ | ✔ | ✔ |
+| `POST /api/admin/notifications/read-all` | `notifications.view` | ✔ | ✔ | ✔ |
+| `POST /api/admin/notifications/:id/read` | `notifications.view` | ✔ | ✔ | ✔ |
 | `GET /api/admin/me` | `account.self` | ✔ | ✔ | ✔ |
 | `POST /api/admin/me/sign-out-everywhere` | `account.self` | ✔ | ✔ | ✔ |
 | `GET /api/admin/team` | `team.view` | ✔ | – | – |

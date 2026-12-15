@@ -7,6 +7,7 @@ const requirePermission = require("../middleware/requirePermission");
 const playerBlock = require("../utils/playerBlock");
 const seats = require("../utils/registrationSeats");
 const { safeMessage } = require("../utils/httpErrors");
+const alerts = require("../utils/adminAlerts");
 
 const router = express.Router();
 
@@ -207,6 +208,7 @@ router.post("/", async (req, res) => {
         }
 
         const waitlisted = registration.status === "Waitlisted";
+        alerts.raise(waitlisted ? "waitlisted_team" : "new_registration", { targets: { registration: String(registration._id), event: String(event._id) }, dedupe: String(registration._id) });
         res.status(201).json({
             success: true,
             message: waitlisted

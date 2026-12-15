@@ -32,6 +32,17 @@ const auditLogSchema = new mongoose.Schema(
 auditLogSchema.index({ at: -1 });
 auditLogSchema.index({ adminId: 1, at: -1 });
 
+// APPEND-ONLY, enforced in code as well as by there being no route: any attempt to change or delete a line through this model
+// throws. (The 12-month clean-up is done by the database's own expiry index, which does not go through this model. A direct
+// bulk write by someone with database access can still bypass this; that is a database-permission matter, see docs/security.)
+const REFUSED = ["updateOne", "updateMany", "findOneAndUpdate", "findOneAndReplace", "findOneAndDelete", "replaceOne", "deleteOne", "deleteMany"];
+for (const op of REFUSED) {
+    auditLogSchema.pre(op, function refuse() { throw new Error("The activity log is append-only: lines cannot be changed or deleted."); });
+}
+auditLogSchema.pre("save", function refuseChange() {
+    if (!this.isNew) throw new Error("The activity log is append-only: lines cannot be changed or deleted.");
+});
+
 const AuditLog = mongoose.model("AuditLog", auditLogSchema);
 // An index that cannot be built (a restricted database account) must never stop the server.
 AuditLog.on("index", (error) => { if (error) console.warn("[audit] could not build an index:", error.name); });

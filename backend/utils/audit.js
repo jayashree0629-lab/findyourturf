@@ -64,6 +64,26 @@ function buildEntry(req, res, { action, outcome, reason = "", withAmount = false
     return entry;
 }
 
+// A line for something that is not an authorised admin route: a sign-in. `admin` is the account when it is known (never a typed
+// e-mail for an unknown account). The reason is fixed wording.
+function buildEvent(req, { action, outcome, status, reason = "", admin = null, detail }) {
+    const entry = {
+        at: new Date(),
+        adminId: admin && /^[a-f0-9]{24}$/i.test(String(admin._id || "")) ? String(admin._id) : null,
+        adminEmail: (admin && admin.email) || "",
+        adminRole: (admin && admin.role) || "",
+        action,
+        method: req.method,
+        route: `${req.baseUrl || ""}${(req.route && req.route.path) || ""}`.slice(0, 200),
+        outcome,
+        status,
+        reason: String(reason).slice(0, 120),
+        ip: shortenIp(req.ip)
+    };
+    if (detail) entry.detail = String(detail).replace(/[\u0000-\u001F]/g, " ").slice(0, 200);
+    return entry;
+}
+
 // The place lines are written to. Replaced in tests.
 let sink = async (entry) => {
     const mongoose = require("mongoose");
@@ -85,4 +105,4 @@ async function record(entry) {
     }
 }
 
-module.exports = { record, buildEntry, setAuditSink, shortenIp, fieldNames, targetsOf };
+module.exports = { record, buildEntry, buildEvent, setAuditSink, shortenIp, fieldNames, targetsOf };

@@ -71,6 +71,7 @@ function applyUpdate(row, update) {
             else if (op === "$unset") delete row[key];
             else if (op === "$inc") row[key] = (Number(row[key]) || 0) + value;
             else if (op === "$push") row[key] = [...(row[key] || []), deepPlain(value)];
+            else if (op === "$addToSet") row[key] = (row[key] || []).some((x) => String(x) === String(value)) ? row[key] : [...(row[key] || []), deepPlain(value)];
             else if (op === "$pop") row[key] = (row[key] || []).slice(0, value === 1 ? -1 : undefined);
             else throw new Error(`stand-in does not know ${op}`);
         }
@@ -194,6 +195,16 @@ function install(extra = {}) {
             if (!row) return { matchedCount: 0, modifiedCount: 0 };
             applyUpdate(row, update);
             return { matchedCount: 1, modifiedCount: 1 };
+        };
+        Model.updateMany = async (filter, update) => {
+            let matched = 0; let modified = 0;
+            for (const row of store[name].filter((r) => matches(r, filter))) {
+                const before = JSON.stringify(row);
+                applyUpdate(row, update);
+                matched += 1;
+                if (JSON.stringify(row) !== before) modified += 1;
+            }
+            return { matchedCount: matched, modifiedCount: modified };
         };
         Model.findOneAndUpdate = async (filter, update, options = {}) => {
             const row = store[name].find((r) => matches(r, filter));

@@ -7,7 +7,12 @@ const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
 const { roleOf } = require("../utils/adminPermissions");
 const { checkPassword } = require("../utils/adminPolicy");
+const mongoose = require("mongoose");
 const { createLoginGuard } = require("../utils/loginGuard");
+const { attach } = require("../utils/loginGuardStore");
+const LoginThrottle = require("../models/LoginThrottle");
+const audit = require("../utils/audit");
+const alerts = require("../utils/adminAlerts");
 const { createRateLimiter } = require("../utils/rateLimit");
 
 const router = express.Router();
@@ -17,7 +22,10 @@ const router = express.Router();
 
 // Wrong passwords lock an account + address pair (see utils/loginGuard.js). The address comes from req.ip, which is
 // only the visitor's real address when "trust proxy" is set correctly (server.js, utils/runtimeSettings.js).
-const loginGuard = createLoginGuard();
+// The counters are also saved in the database (utils/loginGuardStore.js) and loaded again when the server starts, so a restart
+// does not clear a lock. Without a database connection (unit tests) it is memory only, as before.
+const loginStore = attach({ createGuard: createLoginGuard, Model: LoginThrottle, mongoose });
+const loginGuard = loginStore.guard;
 // Every attempt counts, right or wrong: each one costs the server a slow password check.
 const loginAttemptLimiter = createRateLimiter({
     envKey: "RATE_LIMIT_ADMIN_LOGIN_MAX",
@@ -68,6 +76,7 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
 
         const gate = loginGuard.check(email, req.ip);
         if (!gate.allowed) {
+            audit.record(audit.buildEvent(req, { action: "auth.login", outcome: "denied", status: 429, reason: "locked after repeated wrong passwords" }));
             res.set("Retry-After", String(gate.retryAfterSeconds));
             return res.status(429).json({
                 success: false,
@@ -80,7 +89,14 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
         const passwordOk = await bcrypt.compare(password, admin ? admin.password : getDummyHash());
 
         if (!admin || !passwordOk || admin.active === false) {
-            loginGuard.fail(email, req.ip);
+            const justLocked = loginGuard.fail(email, req.ip);
+            const why = !admin ? "unknown account" : admin.active === false && passwordOk ? "account switched off" : "wrong password";
+            audit.record(audit.buildEvent(req, { action: "auth.login", outcome: "failed", status: 401, reason: why, admin: admin ? { _id: admin._id, email: admin.email, role: roleOf(admin) } : null }));
+            if (justLocked) {
+                audit.record(audit.buildEvent(req, { action: "auth.lock", outcome: "denied", status: 429, reason: "locked after repeated wrong passwords", admin: admin ? { _id: admin._id, email: admin.email, role: roleOf(admin) } : null }));
+                // one alert per account per hour; it names no e-mail and no address
+                await alerts.raise("sign_in_locked", { targets: admin ? { admin: String(admin._id) } : {}, dedupe: `${admin ? String(admin._id) : "unknown"}:${new Date().toISOString().slice(0, 13)}` });
+            }
             return res.status(401).json(BAD_LOGIN);
         }
 
@@ -96,6 +112,7 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
 
         loginGuard.success(email, req.ip);
         await Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } });
+        audit.record(audit.buildEvent(req, { action: "auth.login", outcome: "success", status: 200, admin: { _id: admin._id, email: admin.email, role: roleOf(admin) } }));
 
         // Same reply shape as before.
         res.status(200).json({
@@ -165,6 +182,7 @@ router.post("/change-password", protect, requirePermission("account.self"), asyn
 
 // Exposed so tests can reset the lock between cases.
 router.loginGuard = loginGuard;
+router.loginStore = loginStore;
 router.signToken = signToken;
 router.loginAttemptLimiter = loginAttemptLimiter;
 

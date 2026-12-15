@@ -20,6 +20,7 @@ const { safeMessage } = require("../utils/httpErrors");
 const { createRateLimiter } = require("../utils/rateLimit");
 const { readBookingKey, hashBookingKey, visibleTo, mayAct } = require("../utils/bookingKey");
 const V = require("../utils/bookingValidation");
+const alerts = require("../utils/adminAlerts");
 
 const router = express.Router();
 
@@ -79,6 +80,9 @@ async function applyCancellation(req, booking) {
     booking.status = "Cancelled";
     booking.slotKey = undefined; // frees the slot for the unique-slot index, so it can be booked again
     const saved = await booking.save();
+
+    // A cancelled booking that still holds recorded money needs a refund: tell the owners and managers (best effort).
+    if (L.isLedger(saved) && L.netHeld(saved) > 0) alerts.raise("refund_due", { targets: { booking: String(saved._id) }, dedupe: String(saved._id) });
 
     // Add-ons that were already delivered (Completed) stay Completed; only the ones still to come are cancelled.
     await AddonBooking.updateMany(
@@ -924,6 +928,7 @@ router.post("/:id/split-payments", splitClaimLimiter, async (req, res) => {
         if (!member) return res.status(404).json({ message: "Split member not found." });
         if (member.paid) return res.status(400).json({ message: "This member has already paid." });
 
+        alerts.raise("payment_claim", { targets: { booking: String(booking._id) }, dedupe: `${booking._id}:${booking.splitMembers.indexOf(member)}` });
         await Booking.updateOne(
             { _id: booking._id },
             { $set: { "splitMembers.$[m].claimedAt": new Date() } },

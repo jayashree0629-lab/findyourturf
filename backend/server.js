@@ -120,6 +120,8 @@ const adminPaymentRoutes = require("./routes/adminPaymentRoutes");
 const adminAddonOrderRoutes = require("./routes/adminAddonOrderRoutes");
 const adminReportRoutes = require("./routes/adminReportRoutes");
 const adminExportRoutes = require("./routes/adminExportRoutes");
+const adminActivityRoutes = require("./routes/adminActivityRoutes");
+const adminNotificationRoutes = require("./routes/adminNotificationRoutes");
 app.use("/api/auth", authRoutes);
 
 // Admin account and admin team (P4)
@@ -129,6 +131,8 @@ app.use("/api/admin/payments", adminPaymentRoutes);
 app.use("/api/admin/addon-orders", adminAddonOrderRoutes);
 app.use("/api/admin/reports", adminReportRoutes);
 app.use("/api/admin/exports", adminExportRoutes);
+app.use("/api/admin/activity", adminActivityRoutes);
+app.use("/api/admin/notifications", adminNotificationRoutes);
 app.use("/api/admin", adminRoutes);
 
 const eventRoutes = require("./routes/eventRoutes");
@@ -251,6 +255,9 @@ server.on("error", (err) => {
 async function startServer() {
   try {
     await connectDB();
+    // Admin sign-in locks saved before a restart are loaded back, so a restart does not clear them.
+    const restoredLocks = await require("./routes/authRoutes").loginStore.hydrate();
+    if (restoredLocks) console.log(`Restored ${restoredLocks} saved sign-in counter(s).`);
     await seedAdmin();
     await seedTurfs();
     await seedAddons();
