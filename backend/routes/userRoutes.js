@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const protect = require("../middleware/authMiddleware");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -50,7 +51,7 @@ router.post("/", async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -65,7 +66,7 @@ router.get("/", async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -88,7 +89,7 @@ router.get("/:id", async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });

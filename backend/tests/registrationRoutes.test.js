@@ -11,6 +11,12 @@ const Event = require("../models/Event");
 mongoose.set("bufferCommands", false);
 process.env.JWT_SECRET = "test-only-secret-not-used-anywhere-else";
 
+// The admin check now looks the admin up in the database; this stand-in answers for the made-up admin.
+const Admin_ = require("../models/Admin");
+const TEST_ADMIN_ID = "a".repeat(24);
+Admin_.findById = () => ({ select() { return this; }, lean: async () => ({ _id: TEST_ADMIN_ID, name: "Test Admin", email: "admin@example.test", active: true, tokenVersion: 0 }) });
+
+
 const EVENT = "507f1f77bcf86cd799439011";
 const REG = "507f1f77bcf86cd799439022";
 const MISSING = "507f1f77bcf86cd799439099";
@@ -47,7 +53,7 @@ test.before(async () => {
 test.after(() => server.close());
 test.beforeEach(() => { calls = []; eventStatus = "Upcoming"; });
 
-const token = () => jwt.sign({ adminId: "admin-1" }, process.env.JWT_SECRET);
+const token = () => jwt.sign({ adminId: TEST_ADMIN_ID }, process.env.JWT_SECRET);
 const call = (method, path, { auth, body } = {}) =>
     fetch(`${base}/api/registrations${path}`, {
         method,

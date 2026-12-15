@@ -1,22 +1,60 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const Admin = require("../models/Admin");
+const protect = require("../middleware/authMiddleware");
+const { checkPassword } = require("../utils/adminPolicy");
+const { createLoginGuard } = require("../utils/loginGuard");
+const { createRateLimiter } = require("../utils/rateLimit");
 
 const router = express.Router();
-
 
 // There is deliberately no public "register" route: anyone who could reach it
 // got full admin access. Create admins from the server side (createAdmin.js).
 
+// Wrong passwords lock an account + address pair (see utils/loginGuard.js). The address comes from req.ip, which is
+// only the visitor's real address when "trust proxy" is set correctly (server.js, utils/runtimeSettings.js).
+const loginGuard = createLoginGuard();
+// Every attempt counts, right or wrong: each one costs the server a slow password check.
+const loginAttemptLimiter = createRateLimiter({
+    envKey: "RATE_LIMIT_ADMIN_LOGIN_MAX",
+    defaultMax: 40,
+    message: "Too many sign-in attempts from your network."
+});
+
+const BAD_LOGIN = { success: false, message: "Invalid email or password" };
+const SERVER_ERROR = { success: false, message: "Something went wrong. Please try again." };
+
+// Used when the e-mail is unknown, so a wrong e-mail and a wrong password take the same time to answer.
+let dummyHash = null;
+const getDummyHash = () => dummyHash || (dummyHash = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 12));
+
+// Only tidies the address (the same way the account was saved). It does not judge the format, so every admin who
+// could sign in before can still sign in.
+function loginEmail(value) {
+    if (typeof value !== "string") return null;
+    const email = value.trim().toLowerCase();
+    return email && email.length <= 254 ? email : null;
+}
+
+function signToken(admin) {
+    return jwt.sign(
+        { adminId: String(admin._id), email: admin.email, tv: admin.tokenVersion || 0 },
+        process.env.JWT_SECRET,
+        { algorithm: "HS256", expiresIn: "1d" }
+    );
+}
 
 // ==========================================
 // ADMIN LOGIN
 // POST /api/auth/login
 // ==========================================
-router.post("/login", async (req, res) => {
+router.post("/login", loginAttemptLimiter, async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const body = req.body && typeof req.body === "object" ? req.body : {};
+        const email = loginEmail(body.email);
+        const password = typeof body.password === "string" ? body.password : "";
 
         if (!email || !password) {
             return res.status(400).json({
@@ -24,46 +62,34 @@ router.post("/login", async (req, res) => {
                 message: "Email and password are required"
             });
         }
+        if (password.length > 1024) return res.status(401).json(BAD_LOGIN);
 
-        // Find admin
+        const gate = loginGuard.check(email, req.ip);
+        if (!gate.allowed) {
+            res.set("Retry-After", String(gate.retryAfterSeconds));
+            return res.status(429).json({
+                success: false,
+                message: "Too many failed sign-in attempts. Please wait a few minutes and try again.",
+                retryAfterSeconds: gate.retryAfterSeconds
+            });
+        }
+
         const admin = await Admin.findOne({ email });
+        const passwordOk = await bcrypt.compare(password, admin ? admin.password : getDummyHash());
 
-        if (!admin) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid email or password"
-            });
+        if (!admin || !passwordOk || admin.active === false) {
+            loginGuard.fail(email, req.ip);
+            return res.status(401).json(BAD_LOGIN);
         }
 
-        // Compare password
-        const isPasswordCorrect = await bcrypt.compare(
-            password,
-            admin.password
-        );
+        loginGuard.success(email, req.ip);
+        await Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } });
 
-        if (!isPasswordCorrect) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
-        // Create JWT
-        const token = jwt.sign(
-            {
-                adminId: admin._id,
-                email: admin.email
-            },
-            process.env.JWT_SECRET,
-            {
-                expiresIn: "1d"
-            }
-        );
-
+        // Same reply shape as before.
         res.status(200).json({
             success: true,
             message: "Login successful",
-            token,
+            token: signToken(admin),
             admin: {
                 id: admin._id,
                 name: admin.name,
@@ -72,13 +98,53 @@ router.post("/login", async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Login failed",
-            error: error.message
-        });
+        console.error("Admin login failed:", error && error.name);
+        res.status(500).json({ ...SERVER_ERROR, message: "Login failed" });
     }
 });
 
+// ==========================================
+// WHO AM I
+// GET /api/auth/me
+// ==========================================
+router.get("/me", protect, (req, res) => {
+    res.json({ success: true, admin: { id: req.admin.adminId, name: req.admin.name, email: req.admin.email } });
+});
+
+// ==========================================
+// CHANGE MY PASSWORD
+// POST /api/auth/change-password
+// Signs every other session out (tokenVersion) and returns a fresh token for this one.
+// ==========================================
+router.post("/change-password", protect, async (req, res) => {
+    try {
+        const body = req.body && typeof req.body === "object" ? req.body : {};
+        const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
+        const next = typeof body.newPassword === "string" ? body.newPassword : "";
+
+        const admin = await Admin.findById(req.admin.adminId);
+        if (!admin || !current || !(await bcrypt.compare(current, admin.password))) {
+            return res.status(401).json({ success: false, message: "Your current password is not correct." });
+        }
+        const policy = checkPassword(next, { email: admin.email, name: admin.name });
+        if (!policy.ok) return res.status(400).json({ success: false, message: policy.problems.join(" ") });
+        if (next === current) {
+            return res.status(400).json({ success: false, message: "Choose a password you have not used before." });
+        }
+
+        admin.password = await bcrypt.hash(next, 12);
+        admin.tokenVersion = (admin.tokenVersion || 0) + 1;
+        await admin.save();
+
+        res.json({ success: true, message: "Password changed. Other sessions were signed out.", token: signToken(admin) });
+    } catch (error) {
+        console.error("Change password failed:", error && error.name);
+        res.status(500).json(SERVER_ERROR);
+    }
+});
+
+// Exposed so tests can reset the lock between cases.
+router.loginGuard = loginGuard;
+router.loginAttemptLimiter = loginAttemptLimiter;
 
 module.exports = router;

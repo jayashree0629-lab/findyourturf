@@ -12,6 +12,7 @@ const { paymentSummary } = require("../utils/payments");
 const { notifyOwner } = require("../utils/ownerNotify");
 const Coupon = require("../models/Coupon");
 const { validateCoupon, consumeCoupon, releaseCoupon } = require("../utils/coupons");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -106,7 +107,7 @@ router.get("/booked-slots", async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -151,7 +152,7 @@ router.get("/availability", async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -182,7 +183,7 @@ router.post("/quote", async (req, res) => {
             const resolved = await resolveAddons(addons, { date, startTime });
             addonLines = resolved.lines;
         } catch (e) {
-            return res.status(e.status || 400).json({ message: e.message || "An add-on is unavailable." });
+            return res.status(e.status || 400).json({ message: safeMessage(e, "An add-on is unavailable.") });
         }
 
         const price = computeBookingPrice(turfDoc, {
@@ -195,7 +196,7 @@ router.post("/quote", async (req, res) => {
         res.json({ turf: turfDoc._id, ...price });
 
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -249,7 +250,7 @@ router.get("/mine", async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -324,7 +325,7 @@ router.post("/", async (req, res) => {
             const resolved = await resolveAddons(addons, { date: day, startTime });
             addonLines = resolved.lines;
         } catch (e) {
-            return res.status(e.status || 400).json({ message: e.message || "An add-on is unavailable." });
+            return res.status(e.status || 400).json({ message: safeMessage(e, "An add-on is unavailable.") });
         }
 
         const price = computeBookingPrice(turfDoc, { players, useFloodlight, equipment, addonLines });
@@ -375,7 +376,7 @@ router.post("/", async (req, res) => {
                 appliedCoupon = coupon;
                 discountAmount = discount;
             } catch (e) {
-                return res.status(e.status || 400).json({ message: e.message });
+                return res.status(e.status || 400).json({ message: safeMessage(e) });
             }
         }
         const finalTotal = price.totalAmount - discountAmount;
@@ -443,7 +444,7 @@ router.post("/", async (req, res) => {
             await AddonBooking.deleteMany({ booking: booking._id });
             await Booking.deleteOne({ _id: booking._id });
             if (appliedCoupon) await releaseCoupon(appliedCoupon, contactPhone).catch(() => {});
-            return res.status(500).json({ message: "Could not attach add-ons: " + e.message });
+            return res.status(500).json({ message: "Could not attach add-ons." });
         }
 
         const populated = await booking.populate("turf");
@@ -469,7 +470,7 @@ router.post("/", async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -489,7 +490,7 @@ router.get("/", protect, async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -551,7 +552,7 @@ router.post("/:id/split-payments", async (req, res) => {
         if (!booking) return res.status(404).json({ message: "Booking not found." });
         return await recordSplitPayment(req, res, booking, phone);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -565,7 +566,7 @@ router.put("/:id/split/:phone/paid", protect, async (req, res) => {
         if (!booking) return res.status(404).json({ message: "Booking not found." });
         return await recordSplitPayment(req, res, booking, req.params.phone);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -590,7 +591,7 @@ router.get("/:id", protect, async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -620,7 +621,7 @@ router.put("/:id/cancel", protect, async (req, res) => {
 
     } catch (error) {
         res.status(500).json({
-            message: error.message
+            message: safeMessage(error)
         });
     }
 });
@@ -642,7 +643,7 @@ router.put("/:id/confirm", protect, async (req, res) => {
         await booking.save();
         res.json({ message: "Booking confirmed", booking });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -687,7 +688,7 @@ router.put("/:id/cancel-mine", async (req, res) => {
         res.json({ message: "Booking cancelled. The slot is open for others again.", booking: saved });
 
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 

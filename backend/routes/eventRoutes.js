@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Event = require("../models/Event");
 const Tournament = require("../models/Tournament");
 const protect = require("../middleware/authMiddleware");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -31,7 +32,7 @@ router.post("/", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message || "Failed to create event",
+      message: safeMessage(error, "Failed to create event"),
     });
   }
 });
@@ -48,7 +49,7 @@ router.get("/", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to fetch events",
+      message: safeMessage(error, "Failed to fetch events"),
     });
   }
 });
@@ -78,7 +79,7 @@ router.get("/:id", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to fetch event",
+      message: safeMessage(error, "Failed to fetch event"),
     });
   }
 });
@@ -118,7 +119,7 @@ router.put("/:id", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message || "Failed to update event",
+      message: safeMessage(error, "Failed to update event"),
     });
   }
 });
@@ -158,7 +159,7 @@ router.delete("/:id", protect, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to delete event",
+      message: safeMessage(error, "Failed to delete event"),
     });
   }
 });

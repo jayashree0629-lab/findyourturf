@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Registration = require("../models/Registration");
 const Event = require("../models/Event");
 const protect = require("../middleware/authMiddleware");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -170,7 +171,7 @@ router.get("/", protect, async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Failed to fetch registrations",
-            error: error.message
+            error: safeMessage(error)
         });
     }
 });
@@ -202,7 +203,7 @@ router.get("/event/:eventId", protect, async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Failed to fetch event registrations",
-            error: error.message
+            error: safeMessage(error)
         });
     }
 });
@@ -230,7 +231,7 @@ router.get("/:id", protect, async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Failed to fetch registration",
-            error: error.message
+            error: safeMessage(error)
         });
     }
 });
@@ -273,7 +274,7 @@ router.put("/:id", protect, async (req, res) => {
         res.status(400).json({
             success: false,
             message: "Failed to update registration",
-            error: error.message
+            error: safeMessage(error)
         });
     }
 });
@@ -312,7 +313,7 @@ router.delete("/:id", protect, async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Failed to delete registration",
-            error: error.message
+            error: safeMessage(error)
         });
     }
 });

@@ -3,6 +3,7 @@ const Turf = require("../models/Turf");
 const Booking = require("../models/Booking");
 const protect = require("../middleware/authMiddleware");
 const { getWeather } = require("../utils/weather");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -151,7 +152,7 @@ router.post("/", protect, async (req, res) => {
 
     } catch (error) {
         const status = error?.name === "ValidationError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -169,7 +170,7 @@ router.get("/", async (req, res) => {
         const turfs = await Turf.find(filter).sort({ createdAt: -1 });
         res.status(200).json(turfs);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -185,7 +186,7 @@ router.get("/:id", async (req, res) => {
         }
         res.status(200).json(turf);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -223,7 +224,7 @@ router.put("/:id", protect, async (req, res) => {
 
     } catch (error) {
         const status = error?.name === "ValidationError" || error?.name === "CastError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -257,7 +258,7 @@ router.delete("/:id", protect, async (req, res) => {
         res.json({ message: "Turf deleted successfully" });
 
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 

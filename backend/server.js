@@ -10,6 +10,11 @@ const { Server } = require("socket.io");
 
 dotenv.config();
 
+const { securityHeaders } = require("./utils/securityHeaders");
+const { redactPath } = require("./utils/logRedact");
+const { createOriginPolicy } = require("./utils/originPolicy");
+const { isProduction, trustProxyHops, corsRelaxed, settingWarnings } = require("./utils/runtimeSettings");
+
 const connectDB = require("./config/db");
 const seedAdmin = require("./config/seedAdmin");
 const seedTurfs = require("./config/seedTurfs");
@@ -18,40 +23,21 @@ const seedAddons = require("./config/seedAddons");
 const app = express();
 const server = http.createServer(app);
 
-const localOrigins = [
-  "http://localhost:5173",
-  "http://localhost:5174",
-  "http://localhost:5175",
-  "http://127.0.0.1:5173",
-  "http://127.0.0.1:5174",
-  "http://127.0.0.1:5175",
-  "http://192.168.1.2:5173",
-  "http://192.168.1.2:5174",
-];
+// Render puts one proxy in front of this server. Telling Express so makes req.ip the real visitor address, which the
+// admin sign-in lock and the rate limiter depend on. TRUST_PROXY_HOPS can change the number without a code change.
+app.set("trust proxy", trustProxyHops(process.env));
+app.disable("x-powered-by");
+app.use(securityHeaders({ production: isProduction(process.env) }));
 
-const configuredOrigins = (process.env.CLIENT_ORIGINS || "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+for (const warning of settingWarnings(process.env)) console.warn("⚠️  " + warning);
 
-const allowedOrigins = [...new Set([...localOrigins, ...configuredOrigins])];
-
-function isAllowedOrigin(origin) {
-  if (!origin) {
-    return true;
-  }
-
-  if (allowedOrigins.includes(origin)) {
-    return true;
-  }
-
-  // Dynamically allow any localhost or LAN dev server port
-  if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?$/.test(origin)) {
-    return true;
-  }
-
-  return false;
-}
+// Which websites may call the API from a browser (see utils/originPolicy.js and utils/runtimeSettings.js).
+// In production only the addresses in CLIENT_ORIGINS are allowed. Developers' own computers (localhost, 192.168.x.x)
+// are allowed outside production, or when CORS_ALLOW_LOCALHOST=true is set on purpose.
+const isAllowedOrigin = createOriginPolicy({
+  relaxed: corsRelaxed(process.env),
+  configured: process.env.CLIENT_ORIGINS,
+});
 
 // Marker so the error handler below can tell a CORS rejection apart from any
 // other error, without inspecting the (browser-supplied, spoofable) message.
@@ -85,7 +71,7 @@ const corsOptions = {
 app.use((req, res, next) => {
   const origin = req.headers.origin || "(no origin)";
   const allowed = isAllowedOrigin(req.headers.origin);
-  console.log(`[req] ${req.method} ${req.path} | origin=${origin} | corsAllowed=${allowed}`);
+  console.log(`[req] ${req.method} ${redactPath(req.path)} | origin=${origin} | corsAllowed=${allowed}`);
   next();
 });
 
@@ -193,7 +179,7 @@ app.use("/api", (req, res) => {
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   if (err instanceof CorsOriginError) {
-    console.log(`[cors] rejected origin=${err.origin} on ${req.method} ${req.path}`);
+    console.log(`[cors] rejected origin=${err.origin} on ${req.method} ${redactPath(req.path)}`);
     return res.status(403).json({
       success: false,
       message: "This origin is not allowed to access the API. Add it to CLIENT_ORIGINS."
@@ -204,7 +190,7 @@ app.use((err, req, res, next) => {
     return res.status(413).json({ success: false, message: "That upload is too large. Please use a smaller photo." });
   }
 
-  console.error("Unhandled error:", err.message);
+  console.error("Unhandled error:", err && err.name, String((err && err.message) || "").slice(0, 300));
   res.status(500).json({ success: false, message: "Something went wrong." });
 });
 

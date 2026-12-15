@@ -4,6 +4,7 @@ const User = require("../models/User");
 const Turf = require("../models/Turf");
 const Booking = require("../models/Booking");
 const protect = require("../middleware/authMiddleware");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -162,7 +163,7 @@ router.get("/stats", protect, async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Failed to fetch dashboard statistics",
-            error: error.message
+            error: safeMessage(error)
         });
     }
 });

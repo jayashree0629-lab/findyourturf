@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Tournament = require("../models/Tournament");
 const Event = require("../models/Event");
 const protect = require("../middleware/authMiddleware");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -168,7 +169,7 @@ router.get("/:eventId", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -259,7 +260,7 @@ router.post("/:eventId", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -321,7 +322,7 @@ router.put("/:eventId/team", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -365,7 +366,7 @@ router.delete("/:eventId/team/:teamName", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -442,7 +443,7 @@ router.post("/:eventId/match", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -508,7 +509,7 @@ router.put("/:eventId/match/:matchId/score", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -572,7 +573,7 @@ router.put("/:eventId/match/:matchId/winner", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -657,7 +658,7 @@ router.put("/:eventId/match/:matchId", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });
@@ -697,7 +698,7 @@ router.delete("/:eventId/match/:matchId", protect, async (req, res) => {
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: safeMessage(error),
     });
   }
 });

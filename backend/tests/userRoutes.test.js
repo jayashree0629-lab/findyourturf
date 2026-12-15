@@ -10,6 +10,12 @@ const User = require("../models/User");
 mongoose.set("bufferCommands", false);
 process.env.JWT_SECRET = "test-only-secret-not-used-anywhere-else";
 
+// The admin check now looks the admin up in the database; this stand-in answers for the made-up admin.
+const Admin_ = require("../models/Admin");
+const TEST_ADMIN_ID = "a".repeat(24);
+Admin_.findById = () => ({ select() { return this; }, lean: async () => ({ _id: TEST_ADMIN_ID, name: "Test Admin", email: "admin@example.test", active: true, tokenVersion: 0 }) });
+
+
 const ID = "507f1f77bcf86cd799439011";
 const person = { _id: ID, name: "Test Person", email: "person@example.test", phone: "9000000001" };
 
@@ -31,7 +37,7 @@ test.before(async () => {
 test.after(() => server.close());
 test.beforeEach(() => { calls = []; });
 
-const sign = (options, secret = process.env.JWT_SECRET) => jwt.sign({ adminId: "admin-1" }, secret, options);
+const sign = (options, secret = process.env.JWT_SECRET) => jwt.sign({ adminId: TEST_ADMIN_ID }, secret, options);
 const call = (method, path, { token, header, body } = {}) =>
     fetch(`${base}${path}`, {
         method,

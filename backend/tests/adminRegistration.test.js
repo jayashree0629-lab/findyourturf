@@ -13,8 +13,11 @@ process.env.JWT_SECRET = "test-only-secret-not-used-anywhere-else";
 const admins = [];
 const created = [];
 Admin.findOne = async (filter) => admins.find((a) => a.email === filter.email) || null;
+Admin.findById = (id) => ({ select() { return this; }, lean: async () => admins.find((a) => String(a._id) === String(id)) || null });
+Admin.updateOne = async () => ({ modifiedCount: 1 });
+const EXISTING_ID = "a".repeat(23) + "1";
 Admin.create = async (doc) => {
-    const saved = { _id: `id-${admins.length + 1}`, ...doc };
+    const saved = { _id: String(admins.length + 1).padStart(24, "a"), ...doc };
     admins.push(saved);
     created.push(saved);
     return saved;
@@ -26,7 +29,7 @@ let server;
 let base;
 
 test.before(async () => {
-    admins.push({ _id: "id-1", name: "Existing", email: "existing@example.test", password: await bcrypt.hash("correct-test-password", 4) });
+    admins.push({ _id: EXISTING_ID, name: "Existing", email: "existing@example.test", password: await bcrypt.hash("correct-test-password", 4) });
     const app = express();
     app.use(express.json());
     app.use("/api/auth", authRoutes);
@@ -56,7 +59,7 @@ for (const path of ["/api/auth/register", "/api/auth/register/", "/api/auth/REGI
 }
 
 test("a validly signed login token does not bring registration back", async () => {
-    const token = jwt.sign({ adminId: "id-1", email: "existing@example.test" }, process.env.JWT_SECRET);
+    const token = jwt.sign({ adminId: EXISTING_ID, email: "existing@example.test" }, process.env.JWT_SECRET);
     const res = await post("/api/auth/register", newAdmin, token);
     assert.equal(res.status, 404);
     assert.equal(created.length, 0);
@@ -73,7 +76,7 @@ test("an existing admin still signs in the same way, and the token is accepted",
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.deepEqual(Object.keys(body), ["success", "message", "token", "admin"]);
-    assert.deepEqual(body.admin, { id: "id-1", name: "Existing", email: "existing@example.test" });
+    assert.deepEqual(body.admin, { id: EXISTING_ID, name: "Existing", email: "existing@example.test" });
     const claims = jwt.verify(body.token, process.env.JWT_SECRET);
     assert.equal(claims.exp - claims.iat, 24 * 60 * 60);
     const guarded = await fetch(`${base}/api/private`, { headers: { Authorization: `Bearer ${body.token}` } });

@@ -3,6 +3,7 @@ const AddonService = require("../models/AddonService");
 const AddonBooking = require("../models/AddonBooking");
 const protect = require("../middleware/authMiddleware");
 const { checkAvailability } = require("../utils/addonPricing");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -84,7 +85,7 @@ router.get("/", async (req, res) => {
 
         res.json(services);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -110,7 +111,7 @@ router.get("/availability", async (req, res) => {
         );
         res.json(result);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -137,7 +138,7 @@ router.get("/availability-batch", async (req, res) => {
         }
         res.json(out);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -150,7 +151,7 @@ router.get("/all", protect, async (req, res) => {
         const services = await AddonService.find().sort({ type: 1, createdAt: -1 });
         res.json(services);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -167,7 +168,7 @@ router.get("/bookings", protect, async (req, res) => {
             .limit(500);
         res.json(bookings);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -195,7 +196,7 @@ router.post("/", protect, async (req, res) => {
         res.status(201).json({ message: "Add-on created", service });
     } catch (error) {
         const status = error?.name === "ValidationError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -215,7 +216,7 @@ router.put("/:id", protect, async (req, res) => {
         res.json({ message: "Add-on updated", service });
     } catch (error) {
         const status = error?.name === "ValidationError" || error?.name === "CastError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -243,7 +244,7 @@ router.delete("/:id", protect, async (req, res) => {
         emit(req, "addon:deleted", { _id: service._id, type: service.type });
         res.json({ message: "Add-on deleted" });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 

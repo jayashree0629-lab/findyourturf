@@ -4,6 +4,7 @@ const ZoneEnquiry = require("../models/ZoneEnquiry");
 const protect = require("../middleware/authMiddleware");
 const { normalisePhone, cleanText, cleanMultiline } = require("../utils/phone");
 const { createUniqueCoupon } = require("../utils/coupons");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -100,7 +101,7 @@ router.post("/enquiries", async (req, res) => {
 
         res.status(201).json({ enquiry: toMine(doc) });
     } catch (error) {
-        if (error.status) return res.status(error.status).json({ message: error.message });
+        if (error.status) return res.status(error.status).json({ message: safeMessage(error) });
         console.error("Zone enquiry failed:", error.message);
         res.status(500).json({ message: "Unable to send your request right now." });
     }

@@ -6,6 +6,7 @@ const router = express.Router();
 
 const { normalisePhone } = require("../utils/phone");
 const { verifyGoogleCredential, googleConfigured } = require("../utils/google");
+const { safeMessage } = require("../utils/httpErrors");
 
 function toPublicVisitor(doc) {
     return {
@@ -41,7 +42,7 @@ router.post("/google", async (req, res) => {
         }
         res.json({ success: true, visitor: null, profile: { name: profile.name, email: profile.email, picture: profile.picture } });
     } catch (error) {
-        res.status(error.status || 500).json({ success: false, message: error.message || "Google sign-in failed." });
+        res.status(error.status || 500).json({ success: false, message: safeMessage(error, "Google sign-in failed.") });
     }
 });
 
@@ -137,7 +138,7 @@ router.post("/register", async (req, res) => {
 
     } catch (error) {
         if (error.status) {
-            return res.status(error.status).json({ success: false, message: error.message });
+            return res.status(error.status).json({ success: false, message: safeMessage(error) });
         }
         // Never surface raw Mongo errors / stack traces, and never log the phone.
         console.error("Visitor registration failed:", error.message);
