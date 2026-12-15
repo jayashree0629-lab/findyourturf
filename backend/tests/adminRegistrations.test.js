@@ -696,3 +696,25 @@ test("deadline: the public registration is refused after the deadline (403 DEADL
     const future = store.addEvent({ maxTeams: 3, registrationsCount: 0, registrationDeadline: new Date(Date.now() + 3 * 86400000) });
     assert.equal((await signUp(future)).status, 201);
 });
+
+// ------------------------------------------------------------------------------ "where is my team?" (public status lookup)
+test("status lookup: a captain sees only their own team's status and place on the waiting list", async () => {
+    const event = store.addEvent({ maxTeams: 1, registrationsCount: 0 });
+    const a = await signUp(event, { captainPhone: "9876500011" });
+    const b = await signUp(event, { captainPhone: "9876500012" });
+    const c = await signUp(event, { captainPhone: "9876500013" });
+    assert.deepEqual([a.status, b.status, c.status], [201, 201, 201]);
+    const mine = await call("POST", "/api/registrations/status", { body: { event, captainPhone: "9876500013" } });
+    assert.equal(mine.status, 200);
+    assert.equal(mine.json.registrations.length, 1);
+    assert.equal(mine.json.registrations[0].status, "Waitlisted");
+    assert.equal(mine.json.registrations[0].waitingListPosition, 2);
+    assert.deepEqual(Object.keys(mine.json.registrations[0]).sort(), ["status", "teamName", "waitingListPosition"], "no phone, e-mail or ids");
+    const first = await call("POST", "/api/registrations/status", { body: { event, captainPhone: "9876500011" } });
+    assert.equal(first.json.registrations[0].status, "Pending");
+    assert.equal(first.json.registrations[0].waitingListPosition, null);
+    const nobody = await call("POST", "/api/registrations/status", { body: { event, captainPhone: "9876500099" } });
+    assert.deepEqual(nobody.json.registrations, []);
+    const bad = await call("POST", "/api/registrations/status", { body: { event: "nope", captainPhone: "9876500011" } });
+    assert.equal(bad.status, 400);
+});

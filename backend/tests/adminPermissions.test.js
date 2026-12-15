@@ -270,6 +270,7 @@ const PUBLIC = [
     "GET /api/players/:id/contacts",
     "POST /api/players/:id/close",
     "POST /api/registrations",
+    "POST /api/registrations/status",
     "GET /api/tournaments/:eventId",
     "GET /api/turfs/:id/weather",
     "GET /api/turfs",

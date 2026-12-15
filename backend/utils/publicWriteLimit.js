@@ -21,6 +21,7 @@ const PUBLIC_WRITES = [
     { method: "POST", re: new RegExp(`^/api/players/?$`) },
     { method: "POST", re: new RegExp(`^/api/players/${seg}/(join|leave|close)/?$`) },
     { method: "POST", re: new RegExp(`^/api/registrations/?$`) },
+    { method: "POST", re: new RegExp(`^/api/registrations/status/?$`) },
     { method: "POST", re: new RegExp(`^/api/visitors/(register|login|google)/?$`) },
     { method: "POST", re: new RegExp(`^/api/zones/enquiries/?$`) }
 ];

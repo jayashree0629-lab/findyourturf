@@ -134,6 +134,10 @@ const slot = (hour) => { const h12 = ((hour + 11) % 12) + 1; const ap = hour < 1
     const same = { event: D.event, teamName: `${RUN} Same Team`, captainName: "Captain S", captainEmail: `${RUN}-s@example.test`, captainPhone: "9000000007", teamSize: 5 };
     const sims = await Promise.all([1, 2, 3, 4].map(() => call("POST", "/api/registrations", { body: same })));
     check("8b2 the same team sent 4 times at the same moment (double click): only one is kept, the others get 409", sims.filter((x) => x.status === 201).length === 1 && sims.filter((x) => x.status === 409).length === 3, sims.map((x) => x.status));
+    const st = await call("POST", "/api/registrations/status", { body: { event: D.event, captainPhone: r2.json.registration.captainPhone } });
+    check("8b3 'where is my team?': the waiting-list team sees status Waitlisted and its place, with no personal details in the answer", st.status === 200 && st.json.registrations.length === 1 && st.json.registrations[0].status === "Waitlisted" && st.json.registrations[0].waitingListPosition >= 1 && Object.keys(st.json.registrations[0]).sort().join() === "status,teamName,waitingListPosition", st.text);
+    const late = await call("POST", "/api/registrations", { body: { event: D.closedEvent, teamName: `${RUN} Late Team`, captainName: "Captain L", captainEmail: `${RUN}-l@example.test`, captainPhone: "9000000009", teamSize: 5 } });
+    check("8b4 an event whose registration deadline has passed refuses new teams (403 DEADLINE_PASSED) and saves nothing", late.status === 403 && late.json.code === "DEADLINE_PASSED", late.text);
     const archived = await call("GET", `/api/tournaments/${D.archivedEvent}`);
     check("8c an archived event's bracket is hidden from the public (404, which the site turns into an empty bracket)", archived.status === 404, archived.status);
 

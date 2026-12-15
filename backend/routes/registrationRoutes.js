@@ -248,6 +248,38 @@ router.post("/", async (req, res) => {
 
 
 // ==========================================
+// POST /api/registrations/status   { event, captainPhone }
+// Public: "where is my team?" Only the team name and its status come back (never other people's details). The phone number
+// travels in the body, not the address, so it is not written to access logs.
+// ==========================================
+router.post("/status", async (req, res) => {
+    try {
+        const body = req.body || {};
+        if (typeof body.event !== "string" || !mongoose.isValidObjectId(body.event)) throw new InputError("Choose a valid event.");
+        const captainPhone = phone(body.captainPhone, "Captain phone");
+        const key = seats.phoneKey(captainPhone);
+        const rows = await Registration.find({
+            event: body.event,
+            status: { $ne: "Cancelled" },
+            $or: [{ captainPhoneKey: key }, { captainPhone: { $in: seats.phoneForms(captainPhone) } }]
+        }).select("teamName status").sort({ _id: 1 }).limit(10).lean();
+        const registrations = [];
+        for (const row of rows) {
+            let waitingListPosition = null;
+            if (row.status === "Waitlisted") {
+                waitingListPosition = 1 + await Registration.countDocuments({ event: body.event, status: "Waitlisted", _id: { $lt: row._id } });
+            }
+            registrations.push({ teamName: row.teamName, status: row.status, waitingListPosition });
+        }
+        res.json({ success: true, registrations });
+    } catch (error) {
+        const clean = error instanceof InputError;
+        res.status(clean ? 400 : 500).json({ success: false, message: clean ? error.message : "Could not look up your registration right now." });
+    }
+});
+
+
+// ==========================================
 // GET ALL REGISTRATIONS - ADMIN
 // GET /api/registrations
 // ==========================================
