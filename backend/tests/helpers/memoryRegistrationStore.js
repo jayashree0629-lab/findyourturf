@@ -71,6 +71,7 @@ function applyUpdate(row, update) {
             else if (op === "$unset") delete row[key];
             else if (op === "$inc") row[key] = (Number(row[key]) || 0) + value;
             else if (op === "$push") row[key] = [...(row[key] || []), deepPlain(value)];
+            else if (op === "$pop") row[key] = (row[key] || []).slice(0, value === 1 ? -1 : undefined);
             else throw new Error(`stand-in does not know ${op}`);
         }
     }
@@ -95,7 +96,62 @@ const clone = (row) => {
     return out;
 };
 
-function install() {
+// ---- a small aggregation engine: $match, $unwind, $sort, $skip, $limit, $project (top-level), $group ($sum), $facet
+const firstAt = (row, path) => valuesAt(row, path)[0];
+function evalExpr(expr, doc) {
+    if (typeof expr === "string" && expr.startsWith("$")) return firstAt(doc, expr.slice(1));
+    if (expr && typeof expr === "object" && expr.$dateToString) {
+        const { date, timezone } = expr.$dateToString;
+        const at = evalExpr(date, doc);
+        if (!isDate(at)) return null;
+        if (timezone !== "Asia/Kolkata") throw new Error("stand-in only knows Asia/Kolkata");
+        return new Date(at.getTime() + 5.5 * 3600000).toISOString().slice(0, 10);
+    }
+    if (expr && typeof expr === "object" && !isDate(expr)) return Object.fromEntries(Object.entries(expr).map(([k, v]) => [k, evalExpr(v, doc)]));
+    return expr;
+}
+function runPipeline(rows, pipeline) {
+    let docs = rows.map(deepPlain);
+    for (const stage of pipeline) {
+        const [op, arg] = Object.entries(stage)[0];
+        if (op === "$match") docs = docs.filter((d) => matches(d, arg));
+        else if (op === "$unwind") {
+            const field = arg.replace(/^\$/, "");
+            docs = docs.flatMap((d) => (d[field] || []).map((item) => ({ ...d, [field]: item })));
+        } else if (op === "$sort") {
+            const entries = Object.entries(arg);
+            docs = [...docs].sort((a, b) => {
+                for (const [k, dir] of entries) {
+                    const x = norm(firstAt(a, k)) ?? 0, y = norm(firstAt(b, k)) ?? 0;
+                    if (x < y) return -1 * dir;
+                    if (x > y) return 1 * dir;
+                }
+                return 0;
+            });
+        } else if (op === "$skip") docs = docs.slice(arg);
+        else if (op === "$limit") docs = docs.slice(0, arg);
+        else if (op === "$project") docs = docs.map((d) => Object.fromEntries([["_id", d._id], ...Object.keys(arg).filter((k) => arg[k]).map((k) => [k, d[k]])]));
+        else if (op === "$group") {
+            const groups = new Map();
+            for (const d of docs) {
+                const id = evalExpr(arg._id, d);
+                const key = JSON.stringify(id);
+                const g = groups.get(key) || { _id: id };
+                for (const [field, acc] of Object.entries(arg)) {
+                    if (field === "_id") continue;
+                    const add = typeof acc.$sum === "number" ? acc.$sum : Number(evalExpr(acc.$sum, d)) || 0;
+                    g[field] = (g[field] || 0) + add;
+                }
+                groups.set(key, g);
+            }
+            docs = [...groups.values()];
+        } else if (op === "$facet") docs = [Object.fromEntries(Object.entries(arg).map(([name, sub]) => [name, runPipeline(docs, sub)]))];
+        else throw new Error(`stand-in does not know ${op}`);
+    }
+    return docs;
+}
+
+function install(extra = {}) {
     const store = { events: [], registrations: [], audit: [] };
 
     function query(source, filter, { one = false, populate = false } = {}) {
@@ -164,6 +220,19 @@ function install() {
     }
     attach(Event, "events");
     attach(Registration, "registrations");
+    // more collections: plain rows inserted with store.insert(name, fields)
+    for (const [name, Model] of Object.entries(extra)) {
+        store[name] = [];
+        attach(Model, name);
+        Model.aggregate = async (pipeline) => runPipeline(store[name], pipeline);
+    }
+    store.insert = (name, fields = {}) => {
+        const row = deepPlain({ _id: nextId(), createdAt: new Date(), updatedAt: new Date(), ...fields });
+        if (!row._id || typeof row._id !== "string") row._id = nextId();
+        store[name].push(row);
+        return String(row._id);
+    };
+    store.byId = (name, id) => store[name].find((r) => same(r._id, id));
     store.addEvent = (fields = {}) => {
         const real = new Event({ eventName: "Test Cup", sport: "Cricket", eventDate: new Date("2030-01-01"), teamSize: "5", location: "Test Ground", maxTeams: 4, entryFee: 1000, status: "Upcoming", ...fields, _id: new mongoose.Types.ObjectId(nextId()) });
         const row = deepPlain(real.toObject());

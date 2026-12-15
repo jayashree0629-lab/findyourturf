@@ -51,6 +51,7 @@ const PERMISSIONS = Object.freeze({
     "owners.manage": OWNER_MANAGER,      // venue-owner portal links are credentials
     "ownerAlerts.manage": ALL,           // copy / mark sent the alerts meant for venue owners
     "addons.view": ALL,
+    "addons.fulfil": ALL,                // mark an add-on order delivered (Completed); never changes money
     "addons.manage": OWNER_MANAGER,
     "coupons.view": ALL,
     "coupons.manage": OWNER_MANAGER,

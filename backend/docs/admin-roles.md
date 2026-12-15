@@ -35,6 +35,7 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `owners.manage` | ✔ | ✔ | – |
 | `ownerAlerts.manage` | ✔ | ✔ | ✔ |
 | `addons.view` | ✔ | ✔ | ✔ |
+| `addons.fulfil` | ✔ | ✔ | ✔ |
 | `addons.manage` | ✔ | ✔ | – |
 | `coupons.view` | ✔ | ✔ | ✔ |
 | `coupons.manage` | ✔ | ✔ | – |
@@ -86,6 +87,18 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `POST /api/admin/registrations/:id/fees` | `registrations.fee` | ✔ | ✔ | ✔ |
 | `POST /api/admin/registrations/:id/fee-refunds` | `registrations.feeAdjust` | ✔ | ✔ | – |
 | `POST /api/admin/registrations/:id/fee-waiver` | `registrations.feeAdjust` | ✔ | ✔ | – |
+| `GET /api/admin/payments` | `payments.view` | ✔ | ✔ | ✔ |
+| `GET /api/admin/payments/totals` | `finance.view` | ✔ | ✔ | – |
+| `GET /api/admin/payments/refunds-due` | `payments.refund` | ✔ | ✔ | – |
+| `GET /api/admin/payments/claims` | `payments.view` | ✔ | ✔ | ✔ |
+| `GET /api/admin/payments/unverified` | `payments.acceptLegacy` | ✔ | ✔ | – |
+| `GET /api/admin/payments/reconcile` | `finance.view` | ✔ | ✔ | – |
+| `GET /api/admin/addon-orders` | `addons.view` | ✔ | ✔ | ✔ |
+| `GET /api/admin/addon-orders/:id` | `addons.view` | ✔ | ✔ | ✔ |
+| `POST /api/admin/addon-orders/:id/complete` | `addons.fulfil` | ✔ | ✔ | ✔ |
+| `POST /api/admin/addon-orders/:id/cancel` | `addons.manage` | ✔ | ✔ | – |
+| `POST /api/admin/addon-orders/:id/reinstate` | `addons.manage` | ✔ | ✔ | – |
+| `POST /api/admin/addon-orders/:id/note` | `addons.manage` | ✔ | ✔ | – |
 | `GET /api/admin/me` | `account.self` | ✔ | ✔ | ✔ |
 | `POST /api/admin/me/sign-out-everywhere` | `account.self` | ✔ | ✔ | ✔ |
 | `GET /api/admin/team` | `team.view` | ✔ | – | – |

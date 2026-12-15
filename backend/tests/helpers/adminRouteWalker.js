@@ -14,6 +14,8 @@ const MOUNTS = {
     "addonRoutes.js": [[null, "/api/addons"]],
     "adminPlayerRoutes.js": [[null, "/api/admin/players"]],
     "adminRegistrationRoutes.js": [[null, "/api/admin/registrations"]],
+    "adminPaymentRoutes.js": [[null, "/api/admin/payments"]],
+    "adminAddonOrderRoutes.js": [[null, "/api/admin/addon-orders"]],
     "adminRoutes.js": [[null, "/api/admin"]],
     "authRoutes.js": [[null, "/api/auth"]],
     "bookingRoutes.js": [[null, "/api/bookings"]],

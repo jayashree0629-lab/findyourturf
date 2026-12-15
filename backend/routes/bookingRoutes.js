@@ -80,9 +80,13 @@ async function applyCancellation(req, booking) {
     booking.slotKey = undefined; // frees the slot for the unique-slot index, so it can be booked again
     const saved = await booking.save();
 
+    // Add-ons that were already delivered (Completed) stay Completed; only the ones still to come are cancelled.
     await AddonBooking.updateMany(
-        { booking: booking._id, status: { $ne: "Cancelled" } },
-        { $set: { status: "Cancelled" } }
+        { booking: booking._id, status: "Confirmed" },
+        {
+            $set: { status: "Cancelled" },
+            $push: { statusHistory: { from: "Confirmed", to: "Cancelled", at: new Date(), reason: "The booking was cancelled" } }
+        }
     );
 
     if (booking.couponCode) {

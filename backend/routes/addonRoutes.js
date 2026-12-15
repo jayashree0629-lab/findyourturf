@@ -5,6 +5,7 @@ const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
 const { checkAvailability } = require("../utils/addonPricing");
 const { safeMessage } = require("../utils/httpErrors");
+const { phoneFor, emailFor } = require("../utils/playerPrivacy");
 
 const router = express.Router();
 
@@ -167,7 +168,13 @@ router.get("/bookings", protect, requirePermission("addons.view"), async (req, r
             .populate("service", "name type")
             .sort({ createdAt: -1 })
             .limit(500);
-        res.json(bookings);
+        // Same list as before. Staff see the player's phone and e-mail hidden here (the new, paged /api/admin/addon-orders
+        // shows one order in full for front-desk work).
+        const role = req.admin && req.admin.role;
+        res.json(bookings.map((b) => {
+            const plain = b && typeof b.toObject === "function" ? b.toObject() : b;
+            return { ...plain, contactPhone: phoneFor(role, plain.contactPhone), contactEmail: emailFor(role, plain.contactEmail) };
+        }));
     } catch (error) {
         res.status(500).json({ message: safeMessage(error) });
     }

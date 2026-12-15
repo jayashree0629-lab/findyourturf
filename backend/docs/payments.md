@@ -33,3 +33,7 @@ money, status or revenue.
 
 Bookings made before this change have no payment record. They show as **Unverified**: the old guess is displayed, but
 nothing is counted as revenue until an admin accepts it (`accept-legacy`) or records the real payment.
+
+## History and add-on orders (P4 Step 5)
+
+Read-only history, totals, refunds due, claims, unverified and ledger-check routes, and add-on order management, are described in `admin-payments-addons-api.md`. They never change money.
