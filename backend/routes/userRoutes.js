@@ -1,16 +1,29 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const User = require("../models/User");
+const protect = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+// User records hold names, e-mail addresses and phone numbers, so EVERY route
+// here needs an admin login.
+router.use(protect);
 
 // CREATE USER
 router.post("/", async (req, res) => {
     try {
-        const { name, email, phone } = req.body;
+        const { name, email, phone } = req.body || {};
 
         if (!name || !email || !phone) {
             return res.status(400).json({
                 message: "Name, email and phone are required"
+            });
+        }
+
+        // Plain text only, so a request cannot smuggle a database query in.
+        if (![name, email, phone].every((value) => typeof value === "string")) {
+            return res.status(400).json({
+                message: "Name, email and phone must be text"
             });
         }
 
@@ -61,7 +74,9 @@ router.get("/", async (req, res) => {
 // GET USER BY ID
 router.get("/:id", async (req, res) => {
     try {
-        const user = await User.findById(req.params.id);
+        const user = mongoose.isValidObjectId(req.params.id)
+            ? await User.findById(req.params.id)
+            : null;
 
         if (!user) {
             return res.status(404).json({

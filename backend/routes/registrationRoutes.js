@@ -1,8 +1,13 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Registration = require("../models/Registration");
 const Event = require("../models/Event");
+const protect = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+// Registrations hold names, phone numbers and e-mail addresses. Submitting one
+// is public (external forms post here); everything else needs an admin login.
 
 // Statuses that close registration. Anything else (including the legacy
 // "Active" value and the default "Upcoming") keeps registration open.
@@ -14,12 +19,92 @@ function isRegistrationOpen(status) {
 
 
 // ==========================================
-// CREATE REGISTRATION
+// INPUT CHECKS
+// Only the fields listed here can ever be written from a request.
+// ==========================================
+const STATUSES = ["Pending", "Confirmed", "Cancelled"];
+const PUBLIC_SOURCES = ["Google Form", "Website"];
+const MAX_TEAM_SIZE = 100;
+const MAX_PLAYERS = 100;
+
+class InputError extends Error {}
+
+// Text only (no objects or arrays), without control characters, trimmed.
+function text(value, label, max) {
+    if (typeof value !== "string") throw new InputError(`${label} must be text.`);
+    const clean = value.replace(/[\u0000-\u001F\u007F]+/g, " ").trim();
+    if (!clean) throw new InputError(`${label} is required.`);
+    if (clean.length > max) throw new InputError(`${label} is too long.`);
+    return clean;
+}
+
+function phone(value, label) {
+    const clean = text(typeof value === "number" ? String(value) : value, label, 20);
+    if (!/^\+?[\d\s().-]+$/.test(clean) || clean.replace(/\D/g, "").length < 7) {
+        throw new InputError(`${label} is not a valid phone number.`);
+    }
+    return clean;
+}
+
+const CHECKS = {
+    teamName: (v) => text(v, "Team name", 100),
+    captainName: (v) => text(v, "Captain name", 100),
+    captainEmail: (v) => {
+        const clean = text(v, "Captain email", 254).toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new InputError("Captain email is not a valid address.");
+        return clean;
+    },
+    captainPhone: (v) => phone(v, "Captain phone"),
+    teamSize: (v) => {
+        const size = typeof v === "string" && v.trim() ? Number(v) : v;
+        if (!Number.isInteger(size) || size < 1 || size > MAX_TEAM_SIZE) {
+            throw new InputError(`Team size must be a whole number from 1 to ${MAX_TEAM_SIZE}.`);
+        }
+        return size;
+    },
+    players: (v) => {
+        if (!Array.isArray(v) || v.length > MAX_PLAYERS) throw new InputError("Players must be a list.");
+        return v.map((player) => {
+            if (!player || typeof player !== "object" || Array.isArray(player)) {
+                throw new InputError("Each player must have a name or phone number.");
+            }
+            const clean = {};
+            if (player.name !== undefined && player.name !== "") clean.name = text(player.name, "Player name", 100);
+            if (player.phone !== undefined && player.phone !== "") clean.phone = phone(player.phone, "Player phone");
+            return clean;
+        });
+    }
+};
+const REQUIRED = ["teamName", "captainName", "captainEmail", "captainPhone", "teamSize"];
+
+function check(body, fields) {
+    const clean = {};
+    for (const field of fields) clean[field] = CHECKS[field](body[field]);
+    return clean;
+}
+
+const notFound = (res) => res.status(404).json({
+    success: false,
+    message: "Registration not found"
+});
+
+
+// ==========================================
+// CREATE REGISTRATION - PUBLIC
 // POST /api/registrations
 // ==========================================
 router.post("/", async (req, res) => {
     try {
-        const { event } = req.body;
+        const body = req.body || {};
+        const { event } = body;
+
+        if (typeof event !== "string" || !mongoose.isValidObjectId(event)) {
+            throw new InputError("Choose a valid event.");
+        }
+
+        const fields = check(body, REQUIRED);
+        if (body.players !== undefined) Object.assign(fields, check(body, ["players"]));
+        if (PUBLIC_SOURCES.includes(body.source)) fields.source = body.source;
 
         // Check whether event exists
         const existingEvent = await Event.findById(event);
@@ -38,7 +123,8 @@ router.post("/", async (req, res) => {
             });
         }
 
-        const registration = await Registration.create(req.body);
+        // Every new registration waits for an admin, whatever the request says.
+        const registration = await Registration.create({ ...fields, event, status: "Pending" });
 
         // Increase registration count
         await Event.findByIdAndUpdate(
@@ -58,17 +144,17 @@ router.post("/", async (req, res) => {
         res.status(400).json({
             success: false,
             message: "Failed to create registration",
-            error: error.message
+            error: error instanceof InputError ? error.message : "The registration could not be saved."
         });
     }
 });
 
 
 // ==========================================
-// GET ALL REGISTRATIONS
+// GET ALL REGISTRATIONS - ADMIN
 // GET /api/registrations
 // ==========================================
-router.get("/", async (req, res) => {
+router.get("/", protect, async (req, res) => {
     try {
         const registrations = await Registration.find()
             .populate("event", "eventName sport eventDate")
@@ -91,11 +177,15 @@ router.get("/", async (req, res) => {
 
 
 // ==========================================
-// GET REGISTRATIONS FOR ONE EVENT
+// GET REGISTRATIONS FOR ONE EVENT - ADMIN
 // GET /api/registrations/event/:eventId
 // ==========================================
-router.get("/event/:eventId", async (req, res) => {
+router.get("/event/:eventId", protect, async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.eventId)) {
+            return res.status(404).json({ success: false, message: "Event not found" });
+        }
+
         const registrations = await Registration.find({
             event: req.params.eventId
         })
@@ -119,20 +209,17 @@ router.get("/event/:eventId", async (req, res) => {
 
 
 // ==========================================
-// GET SINGLE REGISTRATION
+// GET SINGLE REGISTRATION - ADMIN
 // GET /api/registrations/:id
 // ==========================================
-router.get("/:id", async (req, res) => {
+router.get("/:id", protect, async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
+
         const registration = await Registration.findById(req.params.id)
             .populate("event", "eventName sport eventDate");
 
-        if (!registration) {
-            return res.status(404).json({
-                success: false,
-                message: "Registration not found"
-            });
-        }
+        if (!registration) return notFound(res);
 
         res.status(200).json({
             success: true,
@@ -150,26 +237,31 @@ router.get("/:id", async (req, res) => {
 
 
 // ==========================================
-// UPDATE REGISTRATION STATUS
+// UPDATE REGISTRATION - ADMIN
 // PUT /api/registrations/:id
 // ==========================================
-router.put("/:id", async (req, res) => {
+router.put("/:id", protect, async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
+
+        const body = req.body || {};
+        const changes = check(body, [...REQUIRED, "players"].filter((field) => body[field] !== undefined));
+        if (body.status !== undefined) {
+            if (!STATUSES.includes(body.status)) throw new InputError(`Status must be one of: ${STATUSES.join(", ")}.`);
+            changes.status = body.status;
+        }
+        if (Object.keys(changes).length === 0) throw new InputError("Nothing to update.");
+
         const registration = await Registration.findByIdAndUpdate(
             req.params.id,
-            req.body,
+            { $set: changes },
             {
                 new: true,
                 runValidators: true
             }
         );
 
-        if (!registration) {
-            return res.status(404).json({
-                success: false,
-                message: "Registration not found"
-            });
-        }
+        if (!registration) return notFound(res);
 
         res.status(200).json({
             success: true,
@@ -188,21 +280,18 @@ router.put("/:id", async (req, res) => {
 
 
 // ==========================================
-// DELETE REGISTRATION
+// DELETE REGISTRATION - ADMIN
 // DELETE /api/registrations/:id
 // ==========================================
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", protect, async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
+
         const registration = await Registration.findById(
             req.params.id
         );
 
-        if (!registration) {
-            return res.status(404).json({
-                success: false,
-                message: "Registration not found"
-            });
-        }
+        if (!registration) return notFound(res);
 
         await Registration.findByIdAndDelete(req.params.id);
 

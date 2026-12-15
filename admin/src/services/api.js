@@ -338,7 +338,8 @@ export async function cancelBooking(bookingId) {
 // ==========================================
 
 export async function getUsers() {
-  const data = await request("/api/users");
+  // User records hold personal details, so the server requires the admin login.
+  const data = await request("/api/users", { headers: authHeaders() });
   return Array.isArray(data) ? data : [];
 }
 
