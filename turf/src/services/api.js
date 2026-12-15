@@ -1,4 +1,5 @@
 import { API_URL } from "./config";
+import { bookingHeaders } from "./bookingKey";
 
 async function request(path, options = {}) {
   try {
@@ -154,7 +155,7 @@ export async function getMyBookings({ email, phone } = {}) {
   if (phone) params.set("phone", phone);
   if (![...params].length) return [];
   try {
-    const data = await request(`/api/bookings/mine?${params.toString()}`);
+    const data = await request(`/api/bookings/mine?${params.toString()}`, { headers: bookingHeaders() });
     return data.bookings || [];
   } catch {
     return [];
@@ -164,6 +165,7 @@ export async function getMyBookings({ email, phone } = {}) {
 export async function createBooking(bookingData) {
   const data = await request("/api/bookings", {
     method: "POST",
+    headers: bookingHeaders(),
     body: JSON.stringify(bookingData)
   });
   return data;
@@ -245,13 +247,14 @@ export async function getMyBookingsDetailed({ phone, email } = {}) {
   if (email) params.set("email", email);
   if (phone) params.set("phone", phone);
   if (![...params].length) return { bookings: [], cancelWindowHours: 2 };
-  const data = await request(`/api/bookings/mine?${params.toString()}`);
+  const data = await request(`/api/bookings/mine?${params.toString()}`, { headers: bookingHeaders() });
   return { bookings: data.bookings || [], cancelWindowHours: data.cancelWindowHours || 2 };
 }
 
 export async function cancelMyBooking(bookingId, phone) {
   return request(`/api/bookings/${bookingId}/cancel-mine`, {
     method: "PUT",
+    headers: bookingHeaders(),
     body: JSON.stringify({ phone }),
   });
 }

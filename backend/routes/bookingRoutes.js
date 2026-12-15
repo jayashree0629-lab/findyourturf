@@ -13,8 +13,23 @@ const { notifyOwner } = require("../utils/ownerNotify");
 const Coupon = require("../models/Coupon");
 const { validateCoupon, consumeCoupon, releaseCoupon } = require("../utils/coupons");
 const { safeMessage } = require("../utils/httpErrors");
+const { createRateLimiter } = require("../utils/rateLimit");
+const { readBookingKey, hashBookingKey, visibleTo, mayAct } = require("../utils/bookingKey");
 
 const router = express.Router();
+
+// Looking up and cancelling bookings by phone number can be tried over and over, so both are limited per address.
+// The limits are generous (one network can be a whole campus); they only stop scripts that try numbers in bulk.
+const bookingLookupLimiter = createRateLimiter({
+    envKey: "RATE_LIMIT_BOOKING_LOOKUP_MAX",
+    defaultMax: 90,
+    message: "Too many booking look-ups from your network."
+});
+const bookingCancelLimiter = createRateLimiter({
+    envKey: "RATE_LIMIT_BOOKING_CANCEL_MAX",
+    defaultMax: 20,
+    message: "Too many cancellation attempts from your network."
+});
 
 // Players can cancel themselves up to this many hours before the slot starts.
 const SELF_CANCEL_WINDOW_HOURS = 2;
@@ -204,7 +219,7 @@ router.post("/quote", async (req, res) => {
 // ==========================================
 // MY BOOKINGS - PUBLIC (by contact email / phone)
 // ==========================================
-router.get("/mine", async (req, res) => {
+router.get("/mine", bookingLookupLimiter, async (req, res) => {
     try {
         const { email, phone } = req.query;
         const or = [];
@@ -219,7 +234,14 @@ router.get("/mine", async (req, res) => {
             return res.json({ bookings: [] });
         }
 
-        const bookings = await Booking.find({ $or: or })
+        // Bookings made with a booking key are shown only to the holder of that key; bookings made before keys
+        // existed are still found by phone / e-mail alone (unless BOOKING_LEGACY_PHONE_ACCESS=false).
+        const filter = visibleTo({ $or: or }, readBookingKey(req));
+        if (!filter) {
+            return res.json({ bookings: [] });
+        }
+
+        const bookings = await Booking.find(filter)
             .populate("turf")
             .sort({ createdAt: -1 });
 
@@ -408,7 +430,9 @@ router.post("/", async (req, res) => {
             paymentPlan: isSplit ? "split" : "full",
             splitMembers: normalizedSplitMembers,
             splitPaymentStatus: isSplit ? "Pending" : "NotApplicable",
-            status: isSplit || status === "Pending" ? "Pending" : "Confirmed"
+            status: isSplit || status === "Pending" ? "Pending" : "Confirmed",
+            // Only the fingerprint of the caller's booking key is kept (empty when the caller sent none).
+            bookingKeyHash: readBookingKey(req) ? hashBookingKey(readBookingKey(req)) : ""
         });
         } catch (createErr) {
             if (appliedCoupon) await releaseCoupon(appliedCoupon, contactPhone).catch(() => {});
@@ -652,7 +676,7 @@ router.put("/:id/confirm", protect, async (req, res) => {
 // CANCEL MY BOOKING - PUBLIC (verified by the booking's phone number)
 // Allowed until SELF_CANCEL_WINDOW_HOURS before the slot starts.
 // ==========================================
-router.put("/:id/cancel-mine", async (req, res) => {
+router.put("/:id/cancel-mine", bookingCancelLimiter, async (req, res) => {
     try {
         const phone = normalisePhone(req.body && req.body.phone);
         if (!phone) {
@@ -662,9 +686,14 @@ router.put("/:id/cancel-mine", async (req, res) => {
             return res.status(404).json({ message: "Booking not found" });
         }
 
-        const booking = await Booking.findById(req.params.id);
-        // Same message for "not found" and "not yours" so ids can't be probed.
-        if (!booking || (normalisePhone(booking.contactPhone) || booking.contactPhone) !== phone) {
+        const booking = await Booking.findById(req.params.id).select("+bookingKeyHash");
+        // Same message for "not found" and "not yours" so ids can't be probed. A booking made with a booking key
+        // also needs that key; older bookings are still cancelled with the phone number alone.
+        if (
+            !booking ||
+            (normalisePhone(booking.contactPhone) || booking.contactPhone) !== phone ||
+            !mayAct(booking, readBookingKey(req))
+        ) {
             return res.status(404).json({ message: "Booking not found for this mobile number." });
         }
         if (booking.status === "Cancelled") {

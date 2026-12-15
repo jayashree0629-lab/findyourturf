@@ -60,7 +60,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Booking-Key"],
   optionsSuccessStatus: 204,
 };
 
@@ -85,7 +85,7 @@ const io = new Server(server, {
       callback(new Error(`CORS blocked socket origin: ${origin}`));
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Booking-Key"],
     credentials: true,
   },
 });

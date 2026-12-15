@@ -20,6 +20,11 @@ const splitMemberSchema = new mongoose.Schema(
     { _id: false }
 );
 
+function dropBookingKeyHash(doc, ret) {
+    delete ret.bookingKeyHash;
+    return ret;
+}
+
 const bookingSchema = new mongoose.Schema(
     {
         // Linked only when an existing User already matches the contact email /
@@ -108,10 +113,18 @@ const bookingSchema = new mongoose.Schema(
             type: String,
             enum: ["Pending", "Confirmed", "Cancelled"],
             required: true
-        }
+        },
+
+        // Fingerprint (SHA-256) of the secret booking key of the browser that made this booking. Empty for
+        // bookings made before booking keys existed ("legacy"). Never loaded by default and never sent to
+        // anyone: see utils/bookingKey.js.
+        bookingKeyHash: { type: String, default: "", select: false }
     },
     {
-        timestamps: true
+        timestamps: true,
+        // Whatever turns a booking into JSON (API answers, toObject spreads) drops the fingerprint.
+        toJSON: { transform: dropBookingKeyHash },
+        toObject: { transform: dropBookingKeyHash }
     }
 );
 
