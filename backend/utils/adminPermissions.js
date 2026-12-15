@@ -59,6 +59,7 @@ const PERMISSIONS = Object.freeze({
     // --- events, tournaments, registrations
     "events.manage": OWNER_MANAGER,
     "events.delete": OWNER_MANAGER,
+    "tournaments.view": ALL,             // read a bracket, including that of an archived event (the public read hides it)
     "tournaments.score": ALL,            // enter a tournament match score / winner
     "tournaments.manage": OWNER_MANAGER, // teams, fixtures
     "registrations.view": ALL,

@@ -139,13 +139,15 @@ const fee = (id, amount, extra = {}, who = "staff") => call("POST", `/api/admin/
     // 8. counter repair (drift: 10 allowed, 2 real seat holders, counter 9)
     const before = await summary(EV.drift);
     check("8  the summary shows the wrong counter (stored 9, actual 2, drift true)", before.counter.stored === 9 && before.counter.actual === 2 && before.counter.drift === true, JSON.stringify(before.counter));
-    const staffRepair = await call("POST", "/api/admin/registrations/repair-counters", { who: "staff", body: { eventId: EV.drift } });
+    const staffRepair = await call("POST", "/api/admin/registrations/repair-counters", { who: "staff", body: { eventId: EV.drift, dryRun: false, confirm: "apply-repair" } });
     const dry = await call("POST", "/api/admin/registrations/repair-counters", { who: "manager", body: { eventId: EV.drift, dryRun: true } });
     const stillWrong = await summary(EV.drift);
-    const real = await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: EV.drift } });
+    const noWord = await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: EV.drift, dryRun: false } });
+    const asDefault = await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: EV.drift } });
+    const real = await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: EV.drift, dryRun: false, confirm: "apply-repair" } });
     const fixed = await summary(EV.drift);
-    const again = await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: EV.drift } });
-    check("8b staff refused (403); dry run reports 9 -> 2 and changes nothing; the real run fixes it; a second run has nothing to do", staffRepair.status === 403 && dry.json.changed === 1 && dry.json.events[0].before === 9 && dry.json.events[0].after === 2 && stillWrong.counter.stored === 9 && real.json.changed === 1 && fixed.counter.stored === 2 && fixed.counter.drift === false && again.json.changed === 0, JSON.stringify([dry.json, real.json, again.json]));
+    const again = await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: EV.drift, dryRun: false, confirm: "apply-repair" } });
+    check("8b staff refused (403); a dry run (also the default) reports 9 -> 2 and changes nothing; applying without the confirmation word is refused (400); the confirmed run fixes it; a second run has nothing to do", staffRepair.status === 403 && noWord.status === 400 && noWord.json.code === "CONFIRMATION_REQUIRED" && asDefault.json.dryRun === true && asDefault.json.changed === 1 && dry.json.changed === 1 && dry.json.events[0].before === 9 && dry.json.events[0].after === 2 && stillWrong.counter.stored === 9 && real.json.dryRun === false && real.json.changed === 1 && fixed.counter.stored === 2 && fixed.counter.drift === false && again.json.changed === 0, JSON.stringify([dry.json, real.json, again.json]));
     const heal = await join(EV.drift);
     check("8c a new registration on an event whose counter was wrong still works and keeps the counter exact", heal.status === 201 && heal.json.registration.status === "Pending" && (await summary(EV.drift)).counter.stored === 3, heal.text);
 
@@ -160,6 +162,7 @@ const fee = (id, amount, extra = {}, who = "staff") => call("POST", `/api/admin/
     const archAfter = await list(EV.archive);
     check("9b with confirm=archive the event is archived, not erased: all 3 registrations are still there and unchanged", archived.status === 200 && archived.json.archived === true && archived.json.registrationsKept === 3 && archAfter.total === 3 && JSON.stringify(archAfter.registrations.map((r) => [r.id, r.status, r.teamName])) === JSON.stringify(archBefore.registrations.map((r) => [r.id, r.status, r.teamName])), archived.text);
     check("9c players no longer see the event (404) and cannot register for it (404); admins still find the registrations with archived=true", (await call("GET", `/api/events/${EV.archive}`)).status === 404 && (await join(EV.archive)).status === 404 && ((await call("GET", "/api/admin/registrations?archived=true&limit=50", { who: "owner" })).json.registrations || []).some((r) => r.event && r.event.id === EV.archive && r.event.archived), "");
+    check("9c2 an archived event's tournament bracket is hidden from the public even by direct id (404); a signed-in staff admin can still read it, a signed-out visitor cannot (401)", (await call("GET", `/api/tournaments/${EV.archive}`)).status === 404 && (await call("GET", `/api/tournaments/${EV.archive}/admin`, { who: "staff" })).status === 200 && (await call("GET", `/api/tournaments/${EV.archive}/admin`)).status === 401, "");
     check("9d the public event list does not include it, admin summary shows it only with archived=include/only", !((await call("GET", "/api/events")).json.events || []).some((e) => e._id === EV.archive) && (await summary(EV.archive)).event.archived === true, "");
     const staffRestore = await call("POST", `/api/events/${EV.archive}/restore`, { who: "staff" });
     const restore = await call("POST", `/api/events/${EV.archive}/restore`, { who: "manager" });

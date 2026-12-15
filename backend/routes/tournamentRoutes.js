@@ -108,7 +108,9 @@ function isDuplicateMatch(matches, { team1, team2, round, excludeId }) {
   });
 }
 
-async function findEventTournament(eventId, res) {
+// publicView: the answer is for a player or a visitor. An ARCHIVED event (deleted while it still had registrations) is then
+// "not found", by any route to it. Signed-in admins reach it through the guarded /:eventId/admin read and the admin writes.
+async function findEventTournament(eventId, res, publicView = false) {
   if (!isValidObjectId(eventId)) {
     res.status(400).json({
       success: false,
@@ -119,7 +121,7 @@ async function findEventTournament(eventId, res) {
 
   const event = await Event.findById(eventId);
 
-  if (!event) {
+  if (!event || (publicView && event.deletedAt)) {
     res.status(404).json({
       success: false,
       message: "Event not found",
@@ -145,9 +147,9 @@ async function saveAndEmit(req, tournament, extra = {}) {
   };
 }
 
-router.get("/:eventId", async (req, res) => {
+async function readTournament(req, res, publicView) {
   try {
-    const found = await findEventTournament(req.params.eventId, res);
+    const found = await findEventTournament(req.params.eventId, res, publicView);
     if (!found) return;
 
     const tournament = await Tournament.findOne({
@@ -173,7 +175,13 @@ router.get("/:eventId", async (req, res) => {
       message: safeMessage(error),
     });
   }
-});
+}
+
+// Public: archived events are not found.
+router.get("/:eventId", (req, res) => readTournament(req, res, true));
+
+// Admin: the same bracket, including that of an archived event (any signed-in role may read it).
+router.get("/:eventId/admin", protect, requirePermission("tournaments.view"), (req, res) => readTournament(req, res, false));
 
 router.post("/:eventId", protect, requirePermission("tournaments.manage"), async (req, res) => {
   try {

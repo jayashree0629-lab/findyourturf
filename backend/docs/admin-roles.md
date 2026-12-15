@@ -41,6 +41,7 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `coupons.delete` | ✔ | ✔ | – |
 | `events.manage` | ✔ | ✔ | – |
 | `events.delete` | ✔ | ✔ | – |
+| `tournaments.view` | ✔ | ✔ | ✔ |
 | `tournaments.score` | ✔ | ✔ | ✔ |
 | `tournaments.manage` | ✔ | ✔ | – |
 | `registrations.view` | ✔ | ✔ | ✔ |
@@ -146,6 +147,7 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `GET /api/registrations/:id` | `registrations.view` | ✔ | ✔ | ✔ |
 | `PUT /api/registrations/:id` | `registrations.confirm` | ✔ | ✔ | ✔ |
 | `DELETE /api/registrations/:id` | `registrations.delete` | ✔ | ✔ | – |
+| `GET /api/tournaments/:eventId/admin` | `tournaments.view` | ✔ | ✔ | ✔ |
 | `POST /api/tournaments/:eventId` | `tournaments.manage` | ✔ | ✔ | – |
 | `PUT /api/tournaments/:eventId/team` | `tournaments.manage` | ✔ | ✔ | – |
 | `DELETE /api/tournaments/:eventId/team/:teamName` | `tournaments.manage` | ✔ | ✔ | – |

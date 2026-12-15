@@ -19,6 +19,7 @@ const { install } = require("./helpers/memoryRegistrationStore");
 
 const store = install();
 Tournament.findOneAndDelete = async () => null;
+Tournament.findOne = () => ({ populate: async () => null }); // no bracket generated yet
 
 // ---------------------------------------------------------------- admin accounts
 const admins = {};
@@ -36,6 +37,7 @@ test.before(async () => {
     app.use("/api/registrations", require("../routes/registrationRoutes"));
     app.use("/api/admin/registrations", require("../routes/adminRegistrationRoutes"));
     app.use("/api/events", require("../routes/eventRoutes"));
+    app.use("/api/tournaments", require("../routes/tournamentRoutes"));
     await new Promise((resolve) => { server = app.listen(0, "127.0.0.1", resolve); });
     base = `http://127.0.0.1:${server.address().port}`;
     previousSink = audit.setAuditSink(async (e) => { lines.push(e); });
@@ -350,26 +352,62 @@ test("summary: seats, counts, counter check, and fee totals only for those who m
 });
 
 // ================================================================ counter repair
-test("repair: the seat counter is recounted; a dry run changes nothing; staff are refused", async () => {
+test("repair: a dry run by default; changes need dryRun:false AND the confirmation word; staff are refused", async () => {
     const wrong = store.addEvent({ maxTeams: 10, registrationsCount: 7, eventName: "Wrong" });
     const right = store.addEvent({ maxTeams: 10, registrationsCount: 1, eventName: "Right" });
     store.addRegistration(wrong, { status: "Confirmed" }); store.addRegistration(wrong, { status: "Cancelled" });
     store.addRegistration(right, { status: "Pending" });
-    assert.equal((await call("POST", "/api/admin/registrations/repair-counters", { who: "staff", body: {} })).status, 403);
-    const dry = await call("POST", "/api/admin/registrations/repair-counters", { who: "manager", body: { dryRun: true } });
-    assert.equal(dry.json.changed, 1);
-    assert.deepEqual(dry.json.events.map((e) => [e.before, e.after]), [[7, 1]]);
-    assert.equal(store.event(wrong).registrationsCount, 7);
-    const real = await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: {} });
+    const repair = (who, body) => call("POST", "/api/admin/registrations/repair-counters", { who, body });
+    assert.equal((await repair("staff", {})).status, 403);
+    assert.equal((await repair("staff", { dryRun: false, confirm: "apply-repair" })).status, 403);
+    // no body at all, or an empty body: only a report
+    for (const body of [{}, { dryRun: true }, { dryRun: true, confirm: "apply-repair" }, { confirm: "apply-repair" }]) {
+        const dry = await repair("manager", body);
+        assert.equal(dry.json.dryRun, true, JSON.stringify(body));
+        assert.equal(dry.json.changed, 1);
+        assert.deepEqual(dry.json.events.map((e) => [e.before, e.after]), [[7, 1]]);
+        assert.equal(store.event(wrong).registrationsCount, 7);
+    }
+    // asking to apply without the confirmation word is refused, and nothing changes
+    for (const body of [{ dryRun: false }, { dryRun: false, confirm: "yes" }, { dryRun: false, confirm: true }]) {
+        const refused = await repair("owner", body);
+        assert.equal(refused.status, 400, JSON.stringify(body));
+        assert.equal(refused.json.code, "CONFIRMATION_REQUIRED");
+        assert.equal(store.event(wrong).registrationsCount, 7);
+    }
+    const real = await repair("owner", { dryRun: false, confirm: "apply-repair" });
+    assert.equal(real.json.dryRun, false);
     assert.equal(real.json.changed, 1);
     assert.equal(store.event(wrong).registrationsCount, 1);
     assert.equal(store.event(right).registrationsCount, 1);
-    assert.equal((await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: {} })).json.changed, 0); // nothing left to fix
-    assert.equal((await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: "abc" } })).status, 400);
-    assert.equal((await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { eventId: "c".repeat(24) } })).status, 404);
-    assert.equal((await call("POST", "/api/admin/registrations/repair-counters", { who: "owner", body: { dryRun: "yes" } })).status, 400);
-    const line = lines.find((l) => l.detail && /seat counters/.test(l.detail));
-    assert.ok(line, "the repair is written to the audit log");
+    assert.equal((await repair("owner", { dryRun: false, confirm: "apply-repair" })).json.changed, 0); // nothing left to fix
+    assert.equal((await repair("owner", { eventId: "abc" })).status, 400);
+    assert.equal((await repair("owner", { eventId: "c".repeat(24) })).status, 404);
+    assert.equal((await repair("owner", { dryRun: "yes" })).status, 400);
+    assert.ok(lines.some((l) => l.detail && /repaired seat counters/.test(l.detail)), "the repair is written to the audit log");
+    assert.ok(lines.some((l) => l.detail && /checked seat counters/.test(l.detail)), "the dry runs are written too");
+});
+
+test("archived tournament: the public bracket is hidden (also by direct event id); signed-in admins can still read it", async () => {
+    const event = store.addEvent({ maxTeams: 5, registrationsCount: 0 });
+    const open = await call("GET", `/api/tournaments/${event}`);
+    assert.equal(open.status, 200);
+    store.event(event).deletedAt = new Date();
+    for (const url of [`/api/tournaments/${event}`]) {
+        const hidden = await call("GET", url);
+        assert.equal(hidden.status, 404, url);
+        assert.equal(hidden.json.success, false);
+    }
+    assert.equal((await call("GET", `/api/tournaments/${event}/admin`)).status, 401);
+    for (const who of ["owner", "manager", "staff", "legacy"]) {
+        const seen = await call("GET", `/api/tournaments/${event}/admin`, { who });
+        assert.equal(seen.status, 200, who);
+        assert.equal(seen.json.success, true);
+    }
+    assert.equal((await call("GET", "/api/tournaments/not-an-id/admin", { who: "owner" })).status, 400);
+    assert.equal((await call("GET", `/api/tournaments/${"c".repeat(24)}/admin`, { who: "owner" })).status, 404);
+    store.event(event).deletedAt = null; // restored: public again
+    assert.equal((await call("GET", `/api/tournaments/${event}`)).status, 200);
 });
 
 // ================================================================ entry fees (record-keeping only)

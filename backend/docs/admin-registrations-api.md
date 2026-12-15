@@ -87,7 +87,12 @@ Nothing here charges anyone. An admin **records** money that was handed over or 
 
 ## 7. Repair the seat counter (Owner/Manager)
 
-`POST /api/admin/registrations/repair-counters` body `{ eventId?, dryRun? }` (no `eventId` = every event). Recounts Pending+Confirmed per event and sets the counter. `dryRun:true` only reports. Response `{ success, dryRun, checked, changed, events:[{eventId,eventName,before,after}], message }`. The audit log records how many events needed a fix (never any personal detail).
+`POST /api/admin/registrations/repair-counters` body `{ eventId?, dryRun?, confirm? }` (no `eventId` = every event).
+
+* **It is a DRY RUN by default**: with no body, `{}`, or `dryRun:true` it only reports what it would change.
+* To apply, send **both** `dryRun:false` **and** `confirm:"apply-repair"`. Anything else that asks to apply (`dryRun:false` alone, another confirm word) is refused with **400 `CONFIRMATION_REQUIRED`** and nothing changes.
+* Response `{ success, dryRun, checked, changed, events:[{eventId,eventName,before,after}], message }`. Recounts Pending+Confirmed per event. Dry runs and real runs are both written to the activity log (counts only, never personal details).
+* Staff: 403.
 
 ## 8. Deleting an event never deletes registrations
 
@@ -99,7 +104,7 @@ Nothing here charges anyone. An admin **records** money that was handed over or 
 | Only cancelled registrations | event **archived**, registrations kept → 200 `{ archived:true, registrationsKept }` |
 | Live registrations (Pending/Confirmed/Waitlisted) | **409** `EVENT_HAS_REGISTRATIONS` `{ registrations:{live,total} }`, nothing changed. Repeat with **`?confirm=archive`** after an admin has seen the numbers → archived. |
 
-An **archived** event is hidden from players (`GET /api/events` omits it, `GET /api/events/:id` is 404) and closed to new registrations, but its registrations and personal details stay in the database and stay readable by admins (`GET /api/admin/registrations?archived=true`, `/summary?archived=include|only`). The matching tournament record is kept too.
+An **archived** event is hidden from players (`GET /api/events` omits it, `GET /api/events/:id` is 404) and closed to new registrations, but its registrations and personal details stay in the database and stay readable by admins (`GET /api/admin/registrations?archived=true`, `/summary?archived=include|only`). The matching tournament record is kept too. **The public tournament bracket of an archived event is hidden as well**: `GET /api/tournaments/:eventId` answers 404 for it (also by direct id). Signed-in admins of any role read it with `GET /api/tournaments/:eventId/admin` (permission `tournaments.view`); the admin write routes keep following their own permissions.
 `POST /api/events/:id/restore` (Owner/Manager) brings it back (404 if it is not archived).
 
 `POST /api/events` and `PUT /api/events/:id` now **ignore** `registrationsCount`, `deletedAt`, `deletedBy` in the body (the server owns them).

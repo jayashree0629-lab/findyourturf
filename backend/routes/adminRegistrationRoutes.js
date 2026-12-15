@@ -215,13 +215,17 @@ router.get("/summary", protect, requirePermission("registrations.view", { audit:
 });
 
 // ---------------------------------------------------------------- counter repair and waiting list
-// POST /api/admin/registrations/repair-counters   { "eventId": "…" (optional: all events when left out), "dryRun": true|false }
+// POST /api/admin/registrations/repair-counters   { "eventId": "…" (optional: all events), "dryRun": false, "confirm": "apply-repair" }
+// By default this is a DRY RUN (it only reports). Changes are written only when the request says dryRun:false AND confirm:"apply-repair".
 router.post("/repair-counters", protect, requirePermission("registrations.repair"), async (req, res) => {
     try {
         const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
         if (body.eventId !== undefined && !isId(body.eventId)) return fail(res, 400, "Invalid event id.", "INVALID_QUERY");
         if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") return fail(res, 400, "dryRun must be true or false.", "INVALID_QUERY");
-        const dry = body.dryRun === true;
+        const dry = body.dryRun !== false; // a dry run unless the request clearly says otherwise
+        if (!dry && body.confirm !== "apply-repair") {
+            return fail(res, 400, 'To change the counters, send dryRun:false together with confirm:"apply-repair". Nothing was changed.', "CONFIRMATION_REQUIRED");
+        }
         const events = await Event.find(body.eventId ? { _id: body.eventId } : {}).select("eventName registrationsCount").limit(1000).lean();
         if (body.eventId && !events.length) return fail(res, 404, "Event not found.");
         const changes = [];
