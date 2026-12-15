@@ -112,9 +112,11 @@ app.get("/", (req, res) => {
 
 const authRoutes = require("./routes/authRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const adminPlayerRoutes = require("./routes/adminPlayerRoutes");
 app.use("/api/auth", authRoutes);
 
 // Admin account and admin team (P4)
+app.use("/api/admin/players", adminPlayerRoutes);
 app.use("/api/admin", adminRoutes);
 
 const eventRoutes = require("./routes/eventRoutes");

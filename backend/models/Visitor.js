@@ -29,6 +29,25 @@ const visitorSchema = new mongoose.Schema(
         lastVisitedAt: {
             type: Date,
             default: Date.now
+        },
+
+        // --- Admin-only fields (never sent to the player app: toPublicVisitor picks its fields one by one) ---
+        // Blocked = cannot make NEW bookings or posts. Existing bookings are never touched. See utils/playerBlock.js.
+        blockedAt: { type: Date, default: undefined },
+        blockedReason: { type: String, default: undefined, trim: true, maxlength: 200 },
+        blockedBy: {
+            type: new mongoose.Schema({ adminId: mongoose.Schema.Types.ObjectId, email: String }, { _id: false }),
+            default: undefined
+        },
+        // Private notes written by admins. Only ever added to (no edit, no delete route). System notes record block / unblock.
+        adminNotes: {
+            type: [new mongoose.Schema({
+                text: { type: String, required: true, maxlength: 500 },
+                at: { type: Date, default: Date.now },
+                by: { type: new mongoose.Schema({ adminId: mongoose.Schema.Types.ObjectId, email: String, role: String }, { _id: false }), default: undefined },
+                system: { type: Boolean, default: undefined }
+            })],
+            default: undefined
         }
     },
     {

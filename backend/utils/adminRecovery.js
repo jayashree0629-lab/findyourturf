@@ -5,8 +5,10 @@
 //
 // Commands
 //   status                                  read-only: every admin, the role as saved, the role that counts, active owners
-//   fix-legacy-roles [--admin-as=manager]   accounts saved with an old role name: superadmin -> owner, admin -> manager
-//                                           (or --admin-as=staff). Any other unknown value is reported, never changed.
+//   fix-legacy-roles [--admin-as=manager]   accounts saved with an old role name: admin -> manager (or --admin-as=staff);
+//                                           superadmin -> owner ONLY with --confirm-superadmin-to-owner, which is to be used after
+//                                           the mapping was checked in the read-only `status` report. Any other unknown value is
+//                                           flagged "NEEDS MANUAL REVIEW" and never changed.
 //   restore-owner --email=<address>         make this existing account an active owner again (only when there is no active
 //                                           owner, unless --even-if-owner-exists)
 //   issue-temp-password --email=<address>   one-time temporary password for this account (shown once in this terminal,
@@ -58,10 +60,14 @@ async function run(argv, { Admin, writeAudit = async () => {}, databaseName = ""
 
     if (command === "status") {
         for (const a of admins) {
-            say(`- ${a.email} | saved role: ${saved(a)} | counts as: ${roleOf(a)} | ${a.active === false ? "switched off" : "active"}${a.mustChangePassword ? " | must change password" : ""}`);
+            const plan = a.role && !ROLES.includes(a.role)
+                ? (a.role === "superadmin" ? " | planned: owner (needs --confirm-superadmin-to-owner)" : a.role === "admin" ? " | planned: manager (or staff with --admin-as=staff)" : " | NEEDS MANUAL REVIEW (unknown role value, counts as staff)")
+                : "";
+            say(`- ${a.email} | saved role: ${saved(a)} | counts as: ${roleOf(a)} | ${a.active === false ? "switched off" : "active"}${a.mustChangePassword ? " | must change password" : ""}${plan}`);
         }
         const legacy = admins.filter((a) => a.role && !ROLES.includes(a.role));
-        say(`${admins.length} admin account(s); ${activeOwners.length} active owner(s); ${legacy.length} with an old/unknown role value.`);
+        const review = legacy.filter((a) => !LEGACY_ROLES[a.role]);
+        say(`${admins.length} admin account(s); ${activeOwners.length} active owner(s); ${legacy.length} with an old/unknown role value${review.length ? `; ${review.length} need manual review` : ""}.`);
         return 0;
     }
 
@@ -74,7 +80,11 @@ async function run(argv, { Admin, writeAudit = async () => {}, databaseName = ""
         let changed = 0;
         for (const a of todo) {
             const target = mapping[a.role];
-            if (!target) { say(`- ${a.email}: role "${a.role}" is not a known old name; left as it is (counts as staff). Fix it by hand.`); continue; }
+            if (!target) { say(`- ${a.email}: role "${a.role}" NEEDS MANUAL REVIEW: not a known old name; left as it is (counts as staff). Fix it by hand.`); continue; }
+            if (a.role === "superadmin" && flags["confirm-superadmin-to-owner"] !== true) {
+                say(`- ${a.email}: role "superadmin" -> "owner" NOT DONE: check it in the \`status\` report, then repeat with --confirm-superadmin-to-owner.`);
+                continue;
+            }
             say(`- ${a.email}: role "${a.role}" -> "${target}"`);
             if (!dry) {
                 const r = await Admin.updateOne({ _id: a._id, role: a.role }, { $set: { role: target } });

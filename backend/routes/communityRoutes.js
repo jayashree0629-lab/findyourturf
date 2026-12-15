@@ -4,6 +4,7 @@ const CommunityPost = require("../models/CommunityPost");
 const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, hashPhone, cleanText, cleanMultiline } = require("../utils/phone");
+const playerBlock = require("../utils/playerBlock");
 
 const router = express.Router();
 
@@ -88,6 +89,7 @@ router.post("/posts", async (req, res) => {
         if (!authorName || !phone) {
             return res.status(400).json({ message: "Register your name and mobile number to post." });
         }
+        if (await playerBlock.refuse(res, phone, "post")) return;
         if (text.length < 3) return res.status(400).json({ message: "Write a little more before posting." });
 
         const authorId = hashPhone(phone);
@@ -142,6 +144,7 @@ router.post("/posts/:id/comments", async (req, res) => {
         const phone = normalisePhone(req.body.phone);
         const text = cleanMultiline(req.body.text, 300);
         if (!authorName || !phone) return res.status(400).json({ message: "Register to comment." });
+        if (await playerBlock.refuse(res, phone, "post")) return;
         if (!text) return res.status(400).json({ message: "Write a comment first." });
         if (!isValidId(req.params.id)) return res.status(404).json({ message: "Post not found." });
         const viewerId = hashPhone(phone);

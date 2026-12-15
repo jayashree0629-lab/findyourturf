@@ -72,7 +72,10 @@ const PERMISSIONS = Object.freeze({
 
     // --- people
     "community.moderate": ALL,           // announcements, player requests, chat messages
-    "players.view": ALL,
+    "players.view": ALL,                 // search players, open a profile (staff see phone numbers and e-mails hidden)
+    "players.contact": OWNER_MANAGER,    // see a player's full phone number and e-mail address, and search by part of them
+    "players.notes": OWNER_MANAGER,      // read and add private admin notes, see why a player is blocked
+    "players.block": OWNER_MANAGER,      // block / unblock a player (no new bookings or posts; existing bookings stay)
     "players.manage": OWNER_MANAGER,
     "enquiries.view": ALL,
     "enquiries.manage": ALL,

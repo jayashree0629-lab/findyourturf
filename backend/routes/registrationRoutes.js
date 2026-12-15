@@ -4,6 +4,7 @@ const Registration = require("../models/Registration");
 const Event = require("../models/Event");
 const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
+const playerBlock = require("../utils/playerBlock");
 const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
@@ -116,6 +117,8 @@ router.post("/", async (req, res) => {
         const fields = check(body, REQUIRED);
         if (body.players !== undefined) Object.assign(fields, check(body, ["players"]));
         if (PUBLIC_SOURCES.includes(body.source)) fields.source = body.source;
+        // A blocked player cannot make a NEW registration (existing ones are left as they are).
+        if (await playerBlock.refuse(res, fields.captainPhone, "registration")) return;
 
         // Check whether event exists
         const existingEvent = await Event.findById(event);

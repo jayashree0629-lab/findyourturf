@@ -4,6 +4,7 @@ const PlayerRequest = require("../models/PlayerRequest");
 const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, hashPhone, cleanText, cleanMultiline } = require("../utils/phone");
+const playerBlock = require("../utils/playerBlock");
 
 const router = express.Router();
 
@@ -103,6 +104,7 @@ router.post("/", async (req, res) => {
         if (!hostName || !hostPhone) {
             return res.status(400).json({ message: "Your name and a valid mobile number are required." });
         }
+        if (await playerBlock.refuse(res, hostPhone, "post")) return;
         if (!sport) return res.status(400).json({ message: "Pick a sport." });
         if (!time) return res.status(400).json({ message: "Pick a start time." });
         if (Number.isNaN(date.getTime())) return res.status(400).json({ message: "Pick a valid date." });
@@ -166,6 +168,7 @@ router.post("/:id/join", async (req, res) => {
         if (!name || !phone) {
             return res.status(400).json({ message: "Your name and a valid mobile number are required." });
         }
+        if (await playerBlock.refuse(res, phone, "post")) return;
         const playerId = hashPhone(phone);
 
         const doc = await PlayerRequest.findById(req.params.id);

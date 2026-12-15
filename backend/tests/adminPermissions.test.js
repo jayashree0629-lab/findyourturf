@@ -65,7 +65,7 @@ const EXPECTED = {
     "events.manage": "OM-", "events.delete": "OM-", "tournaments.score": "OMS", "tournaments.manage": "OM-",
     "registrations.view": "OMS", "registrations.confirm": "OMS", "registrations.edit": "OM-", "registrations.delete": "OM-",
     "liveMatches.run": "OMS", "liveMatches.delete": "OM-",
-    "community.moderate": "OMS", "players.view": "OMS", "players.manage": "OM-",
+    "community.moderate": "OMS", "players.view": "OMS", "players.contact": "OM-", "players.notes": "OM-", "players.block": "OM-", "players.manage": "OM-",
     "enquiries.view": "OMS", "enquiries.manage": "OMS", "enquiries.idProof": "OMS", "enquiries.delete": "OM-"
 };
 const expectedFor = (permission, role) => EXPECTED[permission]["owner manager staff".split(" ").indexOf(role)] !== "-";
@@ -105,6 +105,11 @@ const GUARDED = [
     ["POST /api/addons", "addons.manage"],
     ["PUT /api/addons/:id", "addons.manage"],
     ["DELETE /api/addons/:id", "addons.manage"],
+    ["GET /api/admin/players", "players.view"],
+    ["GET /api/admin/players/:id", "players.view"],
+    ["POST /api/admin/players/:id/notes", "players.notes"],
+    ["POST /api/admin/players/:id/block", "players.block"],
+    ["POST /api/admin/players/:id/unblock", "players.block"],
     ["GET /api/admin/me", "account.self"],
     ["POST /api/admin/me/sign-out-everywhere", "account.self"],
     ["GET /api/admin/team", "team.view"],
@@ -262,7 +267,7 @@ test("the list of routes anyone can reach is exactly the reviewed one (a new ope
 
 test("every permission in the table is used by at least one route, except the two decided inside a route", () => {
     const used = new Set(ROUTES.map((r) => r.permission).filter(Boolean));
-    const insideRoutes = new Set(["bookings.cancelAny", "registrations.edit", "finance.view"]); // used as a limit inside bookings.cancel / registrations.confirm, and by the money filter on the dashboard replies
+    const insideRoutes = new Set(["bookings.cancelAny", "registrations.edit", "finance.view", "players.contact"]); // used as a limit inside bookings.cancel / registrations.confirm, by the money filter on the dashboard replies, and by the phone / e-mail hiding in the player replies
     for (const permission of Object.keys(PERMISSIONS)) if (!insideRoutes.has(permission)) assert.ok(used.has(permission), `${permission} is not used by any route`);
 });
 

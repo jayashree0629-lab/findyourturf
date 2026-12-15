@@ -51,6 +51,9 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `liveMatches.delete` | ✔ | ✔ | – |
 | `community.moderate` | ✔ | ✔ | ✔ |
 | `players.view` | ✔ | ✔ | ✔ |
+| `players.contact` | ✔ | ✔ | – |
+| `players.notes` | ✔ | ✔ | – |
+| `players.block` | ✔ | ✔ | – |
 | `players.manage` | ✔ | ✔ | – |
 | `enquiries.view` | ✔ | ✔ | ✔ |
 | `enquiries.manage` | ✔ | ✔ | ✔ |
@@ -66,6 +69,11 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `POST /api/addons` | `addons.manage` | ✔ | ✔ | – |
 | `PUT /api/addons/:id` | `addons.manage` | ✔ | ✔ | – |
 | `DELETE /api/addons/:id` | `addons.manage` | ✔ | ✔ | – |
+| `GET /api/admin/players` | `players.view` | ✔ | ✔ | ✔ |
+| `GET /api/admin/players/:id` | `players.view` | ✔ | ✔ | ✔ |
+| `POST /api/admin/players/:id/notes` | `players.notes` | ✔ | ✔ | – |
+| `POST /api/admin/players/:id/block` | `players.block` | ✔ | ✔ | – |
+| `POST /api/admin/players/:id/unblock` | `players.block` | ✔ | ✔ | – |
 | `GET /api/admin/me` | `account.self` | ✔ | ✔ | ✔ |
 | `POST /api/admin/me/sign-out-everywhere` | `account.self` | ✔ | ✔ | ✔ |
 | `GET /api/admin/team` | `team.view` | ✔ | – | – |

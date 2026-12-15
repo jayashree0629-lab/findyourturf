@@ -8,6 +8,7 @@ const router = express.Router();
 const { normalisePhone } = require("../utils/phone");
 const { verifyGoogleCredential, googleConfigured } = require("../utils/google");
 const { safeMessage } = require("../utils/httpErrors");
+const { phoneFor, canSeeContact } = require("../utils/playerPrivacy");
 
 function toPublicVisitor(doc) {
     return {
@@ -170,13 +171,16 @@ router.get("/", protect, requirePermission("players.view", { audit: true }), asy
 
         res.json({
             success: true,
+            // Staff see phone numbers hidden (******3210); owners and managers see them in full (players.contact).
             visitors: visitors.map((v) => ({
                 id: v._id,
                 name: v.name,
-                phone: v.phone,
+                phone: phoneFor(req.admin.role, v.phone),
                 registeredAt: v.createdAt,
-                lastVisitedAt: v.lastVisitedAt
+                lastVisitedAt: v.lastVisitedAt,
+                blocked: !!v.blockedAt
             })),
+            contactHidden: !canSeeContact(req.admin.role),
             total,
             page,
             limit

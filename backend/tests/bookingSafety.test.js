@@ -568,3 +568,25 @@ test("wiring: cancelling releases the slot key, creating holds it", () => {
     assert.match(source, /isSlotTaken\(createErr\)/);
     assert.doesNotMatch(source, /new Date\(bookingDate\)/);
 });
+
+// ---------- P4 step 3: a blocked player cannot make a NEW booking; existing bookings are never touched ----------
+test("blocked player: a new booking is refused (403 PLAYER_BLOCKED) and nothing is created; the earlier booking stays exactly as it was; other numbers are unaffected", async () => {
+    const playerBlock = require("../utils/playerBlock");
+    const who = nextPhone();
+    const before = await book({ contact: { name: "Test Player", phone: who, email: "" }, startTime: "6:00 PM", endTime: "7:00 PM" });
+    assert.equal(before.status, 201);
+    const stored = JSON.stringify([...rows.values()]);
+    const previous = playerBlock.setLookup(async (phone) => phone === who);
+    try {
+        const refused = await book({ contact: { name: "Test Player", phone: "+91 " + who, email: "" }, startTime: "8:00 PM", endTime: "9:00 PM" });
+        assert.equal(refused.status, 403);
+        assert.equal(refused.json.code, "PLAYER_BLOCKED");
+        assert.match(refused.json.message, /new bookings/);
+        assert.equal(active().length, 1, "no second booking was created");
+        assert.equal(JSON.stringify([...rows.values()]), stored, "the existing booking is unchanged");
+        assert.equal((await book({ startTime: "9:00 PM", endTime: "10:00 PM" })).status, 201, "someone else can still book");
+    } finally {
+        playerBlock.setLookup(previous);
+    }
+    assert.equal((await book({ contact: { name: "Test Player", phone: who, email: "" }, startTime: "8:00 PM", endTime: "9:00 PM" })).status, 201, "after unblocking the same number can book again");
+});

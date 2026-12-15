@@ -69,9 +69,14 @@ test("fix-legacy-roles without --apply is a dry run: it lists the plan and chang
     assert.equal(await runCmd(["fix-legacy-roles"]), 0);
     assert.deepEqual(writes, []);
     assert.match(text(), /DRY RUN/);
-    assert.match(text(), /super@example\.test: role "superadmin" -> "owner"/);
+    assert.match(text(), /super@example\.test: role "superadmin" -> "owner" NOT DONE: check it in the `status` report, then repeat with --confirm-superadmin-to-owner/);
     assert.match(text(), /plain@example\.test: role "admin" -> "manager"/);
-    assert.match(text(), /odd@example\.test: role "wizard" is not a known old name; left as it is/);
+    assert.match(text(), /odd@example\.test: role "wizard" NEEDS MANUAL REVIEW/);
+    out = [];
+    assert.equal(await runCmd(["fix-legacy-roles", "--confirm-superadmin-to-owner"]), 0);
+    assert.match(text(), /super@example\.test: role "superadmin" -> "owner"\n/);
+    assert.doesNotMatch(text(), /NOT DONE/);
+    assert.deepEqual(writes, [], "still a dry run");
     assert.equal(rows[0].role, "superadmin");
 });
 
@@ -83,15 +88,32 @@ test("--apply alone, or with the wrong database name, is refused: nothing change
     assert.match(text(), /Refused: to make changes add --apply together with --confirm-database=findyourturf_example/);
 });
 
-test("fix-legacy-roles --apply --confirm-database: superadmin -> owner, admin -> manager; unknown and proper roles untouched; each change logged", async () => {
+test("superadmin -> owner is NOT done by --apply alone: it needs --confirm-superadmin-to-owner; admin -> manager is done", async () => {
     assert.equal(await runCmd(["fix-legacy-roles", "--apply", `--confirm-database=${DB}`]), 0);
+    assert.deepEqual(rows.map((r) => r.role), ["superadmin", "manager", "wizard", undefined, "manager"]);
+    assert.equal(writes.length, 1);
+    assert.match(text(), /NOT DONE/);
+    assert.match(text(), /NEEDS MANUAL REVIEW/);
+});
+
+test("status shows the planned change for each old role and flags unknown values for manual review", async () => {
+    await runCmd(["status"]);
+    assert.match(text(), /super@example\.test .*planned: owner \(needs --confirm-superadmin-to-owner\)/);
+    assert.match(text(), /plain@example\.test .*planned: manager/);
+    assert.match(text(), /odd@example\.test .*NEEDS MANUAL REVIEW/);
+    assert.match(text(), /1 need manual review/);
+    assert.deepEqual(writes, []);
+});
+
+test("fix-legacy-roles --apply --confirm-database --confirm-superadmin-to-owner: superadmin -> owner, admin -> manager; unknown and proper roles untouched; each change logged", async () => {
+    assert.equal(await runCmd(["fix-legacy-roles", "--apply", `--confirm-database=${DB}`, "--confirm-superadmin-to-owner"]), 0);
     assert.deepEqual(rows.map((r) => r.role), ["owner", "manager", "wizard", undefined, "manager"]);
     assert.equal(writes.length, 2);
     assert.deepEqual(audits.map((a) => [a.action, a.detail]), [["recovery.fix-legacy-roles", "role superadmin -> owner"], ["recovery.fix-legacy-roles", "role admin -> manager"]]);
     assert.match(text(), /Done: 2 account\(s\) changed/);
     // run again: nothing left but the unknown value
     out = []; writes = [];
-    assert.equal(await runCmd(["fix-legacy-roles", "--apply", `--confirm-database=${DB}`]), 0);
+    assert.equal(await runCmd(["fix-legacy-roles", "--apply", `--confirm-database=${DB}`, "--confirm-superadmin-to-owner"]), 0);
     assert.deepEqual(writes, []);
 });
 
@@ -105,7 +127,7 @@ test("a role changed by someone else while the command runs is not overwritten",
     const original = Admin.updateOne;
     Admin.updateOne = async (filter, update) => { rows[0].role = "staff"; return original(filter, update); }; // changed just before our write
     try {
-        await runCmd(["fix-legacy-roles", "--apply", `--confirm-database=${DB}`]);
+        await runCmd(["fix-legacy-roles", "--apply", `--confirm-database=${DB}`, "--confirm-superadmin-to-owner"]);
     } finally {
         Admin.updateOne = original;
     }
@@ -160,7 +182,7 @@ test("issue-temp-password: dry run shows nothing secret; applied, it prints the 
 });
 
 test("nothing in the command can delete or create an account", async () => {
-    for (const args of [["status"], ["fix-legacy-roles", "--apply", `--confirm-database=${DB}`], ["restore-owner", "--email=super@example.test", "--even-if-owner-exists", "--apply", `--confirm-database=${DB}`], ["issue-temp-password", "--email=odd@example.test", "--apply", `--confirm-database=${DB}`]]) {
+    for (const args of [["status"], ["fix-legacy-roles", "--apply", `--confirm-database=${DB}`, "--confirm-superadmin-to-owner"], ["restore-owner", "--email=super@example.test", "--even-if-owner-exists", "--apply", `--confirm-database=${DB}`], ["issue-temp-password", "--email=odd@example.test", "--apply", `--confirm-database=${DB}`]]) {
         await runCmd(args);
     }
     assert.equal(writes.filter(([op]) => op !== "updateOne").length, 0);

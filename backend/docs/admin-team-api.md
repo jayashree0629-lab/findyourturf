@@ -129,8 +129,8 @@ After 5 wrong passwords an account is locked for a while. → 200 `{ success, me
 
 | Command | What it does |
 |---|---|
-| `status` | Read-only list of accounts, saved role and the role that counts |
-| `fix-legacy-roles [--admin-as=manager\|staff]` | `superadmin` → `owner`, `admin` → `manager` (or `staff`); unknown values are reported, not changed |
+| `status` | Read-only list of accounts, saved role, the role that counts, the planned change for old role names, and which accounts need manual review |
+| `fix-legacy-roles [--admin-as=manager\|staff] [--confirm-superadmin-to-owner]` | `admin` → `manager` (or `staff`). `superadmin` → `owner` **only** with `--confirm-superadmin-to-owner`, after checking the mapping in `status`. Unknown values are flagged `NEEDS MANUAL REVIEW` and not changed |
 | `restore-owner --email=<address> [--even-if-owner-exists]` | Make an account an active owner (refused while an active owner exists unless told otherwise) |
 | `issue-temp-password --email=<address>` | New one-time temporary password, printed once in the terminal |
 

@@ -10,6 +10,7 @@ const { computeBookingPrice, slotStartMs } = require("../utils/turfPricing");
 const { resolveAddons } = require("../utils/addonPricing");
 const { normalisePhone } = require("../utils/phone");
 const { paymentSummary, inferredSummary } = require("../utils/payments");
+const playerBlock = require("../utils/playerBlock");
 const L = require("../utils/paymentLedger");
 const { requireBookingReady } = require("../utils/bookingIndexGuard");
 const { notifyOwner } = require("../utils/ownerNotify");
@@ -411,6 +412,8 @@ router.post("/", requireBookingReady, async (req, res) => {
         if (String(contact.name).trim().length > 80) {
             return res.status(400).json({ message: "Please use a shorter name (80 characters at most)." });
         }
+        // A blocked player cannot make a NEW booking. Existing bookings are never touched.
+        if (await playerBlock.refuse(res, contact.phone, "booking")) return;
         if (paymentPlan === "split" && Array.isArray(splitMembers)) {
             const badMember = splitMembers.find(
                 (member) => member && String(member.phone || "").trim() && !V.validPhone(member.phone)
@@ -610,10 +613,20 @@ router.post("/", requireBookingReady, async (req, res) => {
 // ==========================================
 router.get("/", protect, requirePermission("bookings.view"), async (req, res) => {
     try {
-        const bookings = await Booking.find()
+        // Optional paging (?page=1&limit=50, at most 200 a page); the total is in the X-Total-Count header. Without
+        // them the reply is the whole list, exactly as before.
+        const paged = req.query.limit !== undefined || req.query.page !== undefined;
+        const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+        const page = Math.min(1000, Math.max(1, parseInt(req.query.page, 10) || 1));
+        let query = Booking.find()
             .populate("user")
             .populate("turf")
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1, _id: 1 });
+        if (paged) {
+            query = query.skip((page - 1) * limit).limit(limit);
+            res.set("X-Total-Count", String(await Booking.countDocuments()));
+        }
+        const bookings = await query;
 
         res.status(200).json(bookings.map((b) => ({ ...b.toObject(), payment: paymentSummary(b) })));
 

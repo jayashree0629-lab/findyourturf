@@ -5,6 +5,7 @@ const PlayerRequest = require("../models/PlayerRequest");
 const protect = require("../middleware/authMiddleware");
 const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, hashPhone, cleanText, cleanMultiline } = require("../utils/phone");
+const playerBlock = require("../utils/playerBlock");
 
 const router = express.Router();
 
@@ -134,6 +135,7 @@ router.post("/:room/messages", async (req, res) => {
             return res.status(400).json({ message: "Register your name and mobile number to chat." });
         }
         if (!text) return res.status(400).json({ message: "Type a message first." });
+        if (await playerBlock.refuse(res, phone, "post")) return;
 
         const access = await canAccessRoom(room, phone);
         if (!access.ok) return res.status(access.status).json({ message: access.message });
