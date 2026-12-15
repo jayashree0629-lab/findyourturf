@@ -137,7 +137,7 @@ Each block lists: **who**, **calls**, **states**.
 | 12 | Live Matches: role-aware delete button; keep scoring console as is | yes | Check |
 | 13 | Booking list: payment status, "refund due" and cancel-by-role rules (Staff same-day only) | yes | **Required** |
 
-**Not in the backend (no UI needed):** online payment, e-mail/SMS/push alerts, forgot-password by e-mail, players' own accounts or OTP. See `KNOWN_LIMITATIONS.md`.
+**Not in the backend (no UI needed):** online payment, e-mail/SMS/push alerts, forgot-password by e-mail, players' own accounts or OTP. See `KNOWN_ISSUES_AND_DEFERRED_FEATURES.md`.
 
 ---
 

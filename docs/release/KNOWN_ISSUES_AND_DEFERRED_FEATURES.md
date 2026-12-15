@@ -1,4 +1,4 @@
-# Known limitations and deferred features
+# Known issues and deferred features
 
 Everything below is **true today** and is deliberately left as is, or needs an outside service or an owner decision.
 
@@ -15,9 +15,9 @@ Everything below is **true today** and is deliberately left as is, or needs an o
 1. **Phone number = identity** (no OTP). Anyone who knows a number can view that number's rewards, coupons, community "mine" lists and contact lists. Booking look-up/cancel is the exception: it also needs the browser's booking key.
 2. A **booking key lives in one browser**. A new browser/phone/cleared storage cannot see bookings made earlier from another one (older, pre-key bookings stay reachable by phone; `BOOKING_LEGACY_PHONE_ACCESS=false` would end that).
 3. **Blocking follows the mobile number**: a blocked person can use another number.
-4. Tournament registration on the website is a **Google Form**, so waiting list and duplicate checks apply only to the API/admin path (see player checklist).
+4. Tournament registration on the website and in the mobile app is now **in-site** (seat, waiting list, duplicate and deadline rules apply). Old registrations made through the Google Form are not in the database; the organiser must enter them by hand if still needed.
 5. Duplicate-team detection compares team name and captain number only.
-6. Public write routes (booking create, community, chat, visitors, find-players) have no per-address rate limit yet (security checklist D).
+6. Public write routes have a per-address limit (default 120 writes / 10 minutes; chat 300). Many people behind one address (college, office) may need a higher value set on Render.
 7. Split payments: a teammate's "I have paid" is a **claim**; money counts only when an admin records it.
 
 ## 3. Money and reports
@@ -31,15 +31,16 @@ Everything below is **true today** and is deliberately left as is, or needs an o
 1. Roles are fixed (owner, manager, staff); no custom roles.
 2. The activity log is Owner-only, kept 12 months, append-only **in code**. A database user that can edit the collection can still change it (use a restricted database role for real tamper-resistance).
 3. Sign-in locks are stored per account and per address; address detection depends on `TRUST_PROXY_HOPS` being right on Render.
-4. The admin UI does not use any of the P1–P4 endpoints yet (see `ADMIN_UI_INTEGRATION_GUIDE.md`); until it does, admins cannot record payments or use the new pages, and **dashboard revenue stays near 0** for new bookings.
+4. The admin site (`admin/`) now uses the P1-P4 endpoints (see `ADMIN_UI_INTEGRATION_STATUS.md`). Clicked through in a browser as **Owner** and **Staff** against the local test backend; **Manager** was not clicked through. Hiding the Add-ons / Coupons "manage" buttons for Staff is not done in the screens (the server already refuses Staff with 403).
 5. No bulk actions.
 
 ## 5. Live Matches
 1. Scoring, undo, end innings and complete are tested (P3). Three checks (End Match winner wording twice, undo restoring the exact ball) could **not** be run on the test database because the test account cannot delete: they are tested offline only.
 2. Viewers' scores refresh over sockets with automatic reconnect; no push notifications.
+3. **Reopening a finished match is not possible**: no backend route exists (completing a match moves it to the archive). Workaround: use *Undo* before pressing End Match. Deferred: it needs a new backend route, tests and an owner decision on what happens to the archived copy.
 
 ## 6. Mobile app
-Turf catalogue only; no sign-in, booking, bookings list, Live Matches or profile (see `MOBILE_APP_READINESS_REPORT.md`).
+Built (sign-in by mobile number, booking, My bookings and cancel, profile, Live Matches, tournament registration); checked by type check, lint, unit tests, an Android bundle and a script against the local test backend. **Not run on an emulator or a phone.** Missing: Google sign-in, one-time-code sign-in, push notifications, add-ons/coupons/split payments in the app, a signed store build. See `MOBILE_APP_COMPLETION_REPORT.md`.
 
 ## 7. Things that could not be tested here (never claim they passed)
 | Not tested | Why |
@@ -47,8 +48,20 @@ Turf catalogue only; no sign-in, booking, bookings list, Live Matches or profile
 | Creating the Booking unique index and the new lookup indexes | the test database account cannot create indexes; **checking** for the index and the paused state were tested |
 | Real delete paths (event/turf/addon "force" delete, archive clean-ups, 3 Live Match checks) | the test account cannot delete; tested offline with stand-ins |
 | Google sign-in with a real Google token | needs the live Google client id and a real account |
-| Real browser click-through of the player site and admin site | no deployment of this branch; checklists are provided |
+| Real browser click-through of **everything** | done by me for the main player flows (register for a tournament, book with an add-on, cancel, live lists) and for the admin Owner and Staff screens against the local test backend; **not** done: community/chat/find-players screens, Manager role, Google sign-in, any production or preview deployment |
 | Production CORS list, `TRUST_PROXY_HOPS` on Render, Render/Vercel/Atlas settings | no production access (by rule) |
 | Real phone / store build of the mobile app | needs Expo account and signing keys |
 | Atlas backups and restore | no Atlas access |
 | Load / stress beyond 5 simultaneous booking attempts | not in scope |
+
+## 8. Money and old data
+* **Historical payment verification:** bookings made before the payment ledger cannot be proven; they show "Not verified" and count as 0 revenue until an Owner/Manager accepts the amount. We never guess or edit real data.
+* Players' "I have paid" (split payment) is a claim only.
+
+## 9. Security items that only the owner can do (see `SECURITY_AND_DEPLOYMENT_CHECKLIST.md`)
+Rotate the database password and `JWT_SECRET` (set `PHONE_HASH_SALT` first), fill Render's environment, stop tracking `backend/.env`, decide on rewriting Git history, check Atlas network access and backups.
+
+## 10. Small known items
+* `npm run lint` in `admin/` (39 errors, 2 warnings) and `turf/` (2 errors) shows old problems that were there before this work; new files are lint-clean.
+* The player site's JavaScript bundle is large (build warning).
+* The Booking collection's unique index cannot be created by the test database account; it is checked, and created by the server itself where permitted.

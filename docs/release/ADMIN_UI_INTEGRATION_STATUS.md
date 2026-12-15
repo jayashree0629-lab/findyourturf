@@ -5,8 +5,8 @@ Scope: `admin/` only (Vite + React). Existing theme and layout are kept. No new 
 ## How each result was checked
 
 - **Lint / build / unit test**: ran and passed (details below).
-- **Browser, signed in as Owner / Manager / Staff**: **NOT DONE.** The test logins live in the parent's state file and the permission system refused my attempt to read the passwords, so I could not sign in. Only the signed-out login page was loaded (renders, no console errors) at port 5180.
-- Everything marked "code written" below is therefore **untested in a browser**.
+- **Browser, signed in as Owner and Staff (clicked by the project lead against the local test backend, made-up test accounts): DONE for the items listed in the next section. Manager: NOT clicked.**
+- Rows marked "lint+build only" and not named in the next section are still untested in a browser.
 
 ## Automated results
 
@@ -39,6 +39,21 @@ Scope: `admin/` only (Vite + React). Existing theme and layout are kept. No new 
 
 Money buttons are disabled while a request is in flight, and every payment, refund and fee post carries one `requestId` per opened form.
 
+## Browser walkthrough (Owner and Staff)
+
+| Check | Result |
+|---|---|
+| Owner sign-in; dashboard; menu with Payments, Add-on orders, Reports, Players, Registrations, Admin team, Activity log | works; theme and layout unchanged; **no console errors** |
+| Owner: Payments history (totals, 163 payment / 106 refund lines), Refunds due list, Add-on orders, Reports, Players, Registrations, Admin team, Activity log pages open and show data | works |
+| Owner: Bookings list, booking details with ledger; **record ₹900 on a ₹800 booking** | clear red message "That is more than the amount still to pay (₹800)" |
+| Owner: record ₹300 partial payment | booking shows "Partially paid · ₹500 left", ledger line added, Paid ₹300 / Pending ₹500 |
+| Owner: cancel that booking (confirmation dialog) | cancelled; the ₹300 appears under refunds due |
+| Staff sign-in; menu | shorter (no Reports, Admin team, Activity log, Settings, Turfs); dashboard Revenue shows "–" ("Shown to owners and managers") |
+| Staff: Bookings | no Collected card, no money totals, no Record payment button |
+| Staff: Players | mobile numbers masked ("******8853"), message that contact details are hidden |
+| Staff: Payments | only "My entries"; no totals (message: totals are for owners and managers) |
+| Not clicked | Manager role, CSV downloads, Team create/edit, registration promote/repair, notification bell actions, record refund form |
+
 ## New files (all under `admin/src`)
 
 `services/adminApi.js`, `services/adminSession.js`, `components/admin/{kit.jsx, helpers.js, navigation.js, BookingMoney.jsx, ExtraTabs.jsx, NotificationBell.jsx, ChangePasswordScreen.jsx}`, `pages/admin/{PaymentsPage, AddonOrdersPage, PlayersPage, TeamPage, RegistrationsPage, ReportsPage, ActivityPage}.jsx`.
@@ -56,7 +71,7 @@ Money buttons are disabled while a request is in flight, and every payment, refu
 
 ## Remaining gaps
 
-1. **Browser test as Owner, Manager and Staff has not been run.** Needs the test logins to be usable by me (or the parent runs the walkthrough).
+1. **Manager role and the items under "Not clicked" have not been run in a browser.**
 2. Hiding Add-ons / Coupons manage buttons for Staff was not edited (the server already answers 403 for Staff).
 3. Edit/Delete on turfs for Staff: the Turfs menu item is hidden, but I did not check other entry points.
 4. The archive prompt on event delete matches the server contract (409 `EVENT_HAS_REGISTRATIONS`, then `?confirm=archive`) and the existing `request()` helper keeps the response body in `err.data`; checked by reading source only, not run.

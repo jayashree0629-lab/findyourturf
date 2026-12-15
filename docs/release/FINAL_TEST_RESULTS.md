@@ -1,0 +1,55 @@
+# Final test results (2026-12-16)
+
+Only results that **ran and passed** are marked passed. Test database = `findyourturf_test` through guarded launchers; **nothing was run against production**. The test database account cannot delete, list collections or create indexes, so those paths are listed as "not tested".
+
+Legend: **[A]** automated unit/integration test (no database); **[R]** real test database through a local server; **[S]** stand-in (in-memory store); **[B]** manual browser click-through (me, local test backend); **[C]** compile / lint / bundle check.
+
+## 1. Backend
+| Check | Level | Result |
+|---|---|---|
+| `npm test` (backend) | [A]/[S] | **464 / 464 passed** |
+| Registrations (open, full, waiting list, duplicates, deadline, status lookup) | [R] | 41/41 + orchestrator 13/13 |
+| P1 admin roles & sign-in rules | [R] | 48/48 |
+| P2 payments, refunds, ledger | [R] | 44/44 |
+| P3 add-ons, Live Match scoring | [R] | 47/47; **3 not tested** (End Match winner wording x2, undo restores exact ball: test account cannot delete) |
+| Role permission matrix (Owner / Manager / Staff / legacy) | [R] | 72/72 |
+| Team management, lockouts | [R] | 31/31 + 18/18 |
+| Players, notes, blocking | [R] | 36/36 + 10/10 |
+| Payments & refunds, double-click protection, concurrency | [R] | 35/35 + 8/8 |
+| Reports and CSV | [R] | 23/23 + 4/4 |
+| Activity log, alerts, persistent lockouts | [R] | 17/17 |
+| Player-site replay (sign-up, booking key, 5 simultaneous bookings -> 1 winner, coupons, split claims, add-ons, blocking, 4 simultaneous duplicate registrations -> 1 created, waiting-list status, deadline, socket reconnect, "nothing deleted") | [R] | **34/34** + orchestrator 4/4 |
+| Whole-flow stand-in end-to-end (production-mode switches, sign-in lock, CORS, booking key, live-match flow) | [S] | ran to the end; its output is observations that I read, not a counted pass/fail |
+| `npm audit` backend / admin / turf | - | 0 / 0 / 0 (turf was 11 before `npm audit fix`) |
+
+## 2. Admin site
+| Check | Level | Result |
+|---|---|---|
+| `npm run build` | [C] | passed |
+| `node --test tests/usersApi.test.mjs` | [A] | 2/2 |
+| `npm run lint` | [C] | 39 errors + 2 warnings, **identical to before** (old code); new files clean |
+| Owner and Staff walkthrough (dashboard, bookings, record payment incl. over-payment refusal, cancel, payments, players, registrations, reports pages, activity log; Staff restrictions) | [B] | passed (see `ADMIN_UI_INTEGRATION_STATUS.md`) |
+| Manager role, CSV downloads, team create/edit, registration promote/repair, notification bell | - | **not clicked** |
+
+## 3. Player site
+| Check | Level | Result |
+|---|---|---|
+| `npx vite build` | [C] | passed (chunk-size warning only) |
+| `npm run lint` | [C] | 2 old errors remain (`App.jsx`, `TournamentsPage.jsx`); new/changed files clean except one old "fast refresh" note in `TurfCard.jsx` |
+| Register for a tournament, see status, duplicate refused, closed event refused | [B] | passed |
+| Book with add-on, confirmation wording, My Bookings, cancel | [B] | passed |
+| Live Matches lists (live empty state, upcoming, results) | [B] | passed |
+| Real Google sign-in, community/chat/find-players screens, a match scored live | - | **not tested** |
+
+## 4. Mobile app
+| Check | Level | Result |
+|---|---|---|
+| `tsc --noEmit` | [C] | passed (re-run by me) |
+| `eslint src` | [C] | passed (re-run by me) |
+| Unit tests `tests/rules.test.mjs` | [A] | 9/9 (re-run by me) |
+| `expo export --platform android` | [C] | passed (re-run by me) |
+| `tests/smoke-backend.mjs` against the local test backend | [R] | 21/21 (run by the mobile helper) |
+| Emulator, real phone, signed build, Google sign-in, push | - | **not possible here** |
+
+## 5. Not possible without production access or outside services
+Creating the Booking index with the test account; real delete paths; production CORS / `TRUST_PROXY_HOPS`; Render/Vercel/Atlas settings; backups and restore; Google OAuth with a real token; SMS one-time codes; payment gateway; store build.

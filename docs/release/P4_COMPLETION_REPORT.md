@@ -37,7 +37,7 @@ Branch `p0-security-prep`, local only. Plain-language summary: P4 turned the adm
 All real-database runs used the separate test database with made-up players and admins. **Nothing was deleted anywhere**; each run's totals before/after were compared and test records were tidied by cancelling or switching them off. No real admin account or player record was created or changed.
 
 ## 3. What could not be tested (never counted as passed)
-Index creation, any real deletion (the test account has no such permission), a real Google token, a real browser, Render/Vercel/Atlas settings, a real phone. Full list: `KNOWN_LIMITATIONS_AND_DEFERRED.md` §7.
+Index creation, any real deletion (the test account has no such permission), a real Google token, a real browser, Render/Vercel/Atlas settings, a real phone. Full list: `KNOWN_ISSUES_AND_DEFERRED_FEATURES.md` §7.
 
 ## 4. Issues found and fixed during Steps 6–8
 * CSV writer first allowed a line-separator character inside a pattern; rewritten, and the formula-neutralising rule tested with hostile team names.
@@ -52,4 +52,4 @@ Index creation, any real deletion (the test account has no such permission), a r
 * Player site: 11 dependency advisories, 3 shipped (react-router, socket client's `ws`); tournament registration is a Google Form, so the new waiting list is not reached by players.
 
 ## 6. Hand-off documents
-`BACKEND_API_HANDOFF.md`, `ADMIN_UI_INTEGRATION_GUIDE.md`, `TEAMMATE_UI_CHECKLIST.md`, `PLAYER_SITE_REGRESSION_CHECKLIST.md`, `MOBILE_APP_READINESS_REPORT.md`, `SECURITY_AND_DEPLOYMENT_CHECKLIST.md`, `KNOWN_LIMITATIONS_AND_DEFERRED.md`, `DEPLOYMENT_PLAN_AND_ROLLBACK.md`, `FEATURE_CHECKLIST.md`, `FINAL_RELEASE_READINESS_REPORT.md` (all in `docs/release/`), plus the per-step contracts in `backend/docs/`.
+`BACKEND_API_HANDOFF.md`, `ADMIN_UI_INTEGRATION_GUIDE.md`, `TEAMMATE_UI_CHECKLIST.md`, `PLAYER_SITE_REGRESSION_CHECKLIST.md`, `MOBILE_APP_READINESS_REPORT.md`, `SECURITY_AND_DEPLOYMENT_CHECKLIST.md`, `KNOWN_ISSUES_AND_DEFERRED_FEATURES.md`, `DEPLOYMENT_PLAN_AND_ROLLBACK.md`, `FEATURE_CHECKLIST.md`, `FINAL_RELEASE_READINESS_REPORT.md` (all in `docs/release/`), plus the per-step contracts in `backend/docs/`.

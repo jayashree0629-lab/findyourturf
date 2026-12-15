@@ -15,8 +15,8 @@
 | 1 | **Backend** to Render (this branch's `backend/`) | new backend is backward compatible with the current sites; the player site's booking key needs the new backend | Render logs show "MongoDB Atlas Connected Successfully", the "TURF HUB BACKEND" banner, and **no** line saying booking is paused; a line "Restored N saved sign-in counter(s)" appears only when locks were saved. `GET /api/visitors/config` and `GET /api/turfs` answer 200 |
 | 2 | Smoke test the live backend with **read-only** calls | prove nothing broke | public list calls 200; an admin signs in and sees the dashboard; no CORS errors from the sites |
 | 3 | **Player website** to Vercel | must come **after** step 1 so the booking key is understood | follow `PLAYER_SITE_REGRESSION_CHECKLIST.md` on the preview URL first, then production |
-| 4 | **Admin website** when the teammate has built the new screens (any order of screens; see the guide) | the current admin site keeps working with the new backend, but cannot record payments | staff/manager/owner role checks |
-| 5 | **Mobile app**: not part of this release (catalogue preview only) | | |
+| 4 | **Admin website** (this branch's `admin/`: payments, refunds, players, team, registrations, reports, activity log, notifications) | needs the new backend from step 1; the old admin site keeps working with the new backend but cannot record payments | follow `ADMIN_UI_INTEGRATION_STATUS.md` (sign in as Owner, Manager, Staff and check each page; Staff must not see totals or full phone numbers) |
+| 5 | **Mobile app**: optional, after steps 1-4 | the app sends the booking key and `endTime`, so the new backend must be live first; it needs a signed build (Expo account, owner decision on the package name) | `MOBILE_APP_COMPLETION_REPORT.md` |
 
 Why the order matters: if the **player site went first**, it would send `X-Booking-Key` to a backend that ignores it: bookings made in that window have no key and stay reachable only by phone (not lost, just not protected). If the **admin site goes before the backend**, it would call routes that do not exist yet.
 

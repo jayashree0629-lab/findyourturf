@@ -34,6 +34,6 @@ Legend: **Backend** = built and tested in `backend/`. **Admin UI** / **Player si
 | **Existing features kept** | | | | | | | |
 | 23 | Turf browsing, availability, quote, bookings, coupons, add-ons, rewards | ✔ | ✔ | ✔ | ✔ | ◐ browse only | — |
 | 24 | Community, chat, find players, zones/enquiries, venue-owner portal and alerts, events, tournaments brackets | ✔ | ✔ (replay of site calls) | ✔ | ✔ | ✗ | — |
-| **Not built (deferred)** | Online payments, e-mail/SMS alerts, forgot-password e-mail, player OTP, mobile booking | ✗ | | | | | see `KNOWN_LIMITATIONS_AND_DEFERRED.md` |
+| **Not built (deferred)** | Online payments, e-mail/SMS alerts, forgot-password e-mail, player OTP, mobile booking | ✗ | | | | | see `KNOWN_ISSUES_AND_DEFERRED_FEATURES.md` |
 
 **Reading the table:** the backend is complete and tested for rows 1–24. The admin site still needs the new screens (rows 6, 7, 12–21) before admins can use them: see `ADMIN_UI_INTEGRATION_GUIDE.md`.

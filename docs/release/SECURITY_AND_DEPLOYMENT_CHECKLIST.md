@@ -42,7 +42,7 @@ Legend: **[done in code]** already in the release branch and tested; **[owner ac
 |---|---|---|
 | Admin sign-in | **yes**: per address 10 min + account lock after repeated wrong passwords, **now stored in the database** and survives restarts | none |
 | Booking look-up, self-cancel, split claims | **yes** (90 / 20 / 30 per 10 min) | none |
-| Booking create, quote, coupons/validate, visitors register/login/google, community post/like/comment, chat send, find-players, zone enquiries | **no per-address limit** | **[decision]** add a generous limiter (for example 60 writes per 10 minutes per address, adjustable by env var). Not added now because a college or office sharing one address could be blocked, and the numbers are a business choice. Blocked-player and phone-number checks reduce but do not replace this |
+| Booking create, quote, coupons/validate, visitors register/login/google, community post/like/comment, chat send, find-players, zone enquiries, registration status lookup | **yes, [done in code]** (commit `c18f966` and later): one limiter per address, default 120 writes per 10 minutes (`RATE_LIMIT_PUBLIC_WRITE_MAX`), chat 300 (`RATE_LIMIT_CHAT_MAX`). A test walks every public write route and fails if one is neither covered nor on its own limit | **[owner decision]** only the numbers: a college or office sharing one address may need a higher value; set the two variables on Render if so |
 | Body size | Express default (100 KB) for most routes, 1 MB for zone enquiries | keep |
 
 ## E. Required database indexes and start-up guards
@@ -59,10 +59,23 @@ Legend: **[done in code]** already in the release branch and tested; **[owner ac
 ## G. Decisions waiting for the owner
 1. Keep `BOOKING_LEGACY_PHONE_ACCESS` on (default, old bookings reachable by phone) or switch off after the old ones expire.
 2. Rewrite Git history to remove the leaked file, or rely on rotation only (A1).
-3. Add rate limits to the public write routes (D) and the numbers.
+3. Public write-route rate limits are now in the code (section D); only the numbers are for the owner to confirm.
 4. Force every existing admin to change their password.
-5. Apply `npm audit fix` to `turf/` (11 findings: shipped code only `react-router`/`react-router-dom` and the socket client's `ws`; the rest are build tools) and test the site afterwards. `backend/` and `admin/` have **0** findings.
+5. `npm audit fix` was applied to `turf/` on this branch (no breaking upgrades): `npm audit` now reports **0** findings in `backend/`, `admin/` and `turf/`; `vite build` passes and the checkout/booking/registration pages were clicked through in a browser against the test backend. A fresh `npm ci` + build on Vercel preview is still the real proof.
 6. Phone-number identity for players (no OTP) remains: adding OTP needs an SMS provider (new external service).
 
 ## H. Secret scan result
 Scanned the 28 changed and new files of this branch (code, tests, docs) for connection strings with credentials, JWT-shaped strings, private keys, cloud keys and long secret assignments: **nothing found** [V] (the only match is the placeholder `replace-with-a-long-random-string` in `backend/.env.example`). **Exception, already in Git:** the tracked `backend/.env` described in A1 (not part of this branch's changes, found by listing tracked files; values never opened). Test-run launchers keep test settings outside the repository.
+
+## I. Preparing to stop tracking `backend/.env` (not done; owner approval needed)
+Verified: `backend/.env` is **still tracked** in Git (first added in commit `bcb0c2f`) even though `.gitignore` lists `.env`. Values were never read or printed. Steps, in this order, only after A2 and A3 (rotation) are finished:
+1. Make sure every value the app needs is saved in Render's environment (so the live service does not depend on the file in the repository).
+2. On the release branch run `git rm --cached backend/.env` and commit. This stops tracking the file and keeps the copy on disk. **Do not run it before step 1**, because a later deploy would then start without the file.
+3. Anyone who already cloned still has the old file; rotation (A2, A3) is what makes it harmless. Rewriting history (`git filter-repo`) is a separate, risky step that changes every commit id and needs a force-push; it is **not** being done without the owner's written approval.
+4. Add `backend/.env.example` (already present, placeholders only) to the README as the way to set up a new computer.
+
+## J. Reviewed in this release pass
+* Registration deadline is now enforced on the server (open through the end of the deadline day, India time; `403 DEADLINE_PASSED`).
+* The player site no longer says money was taken online: checkout now says "Confirm booking", "No money is taken online", and the receipt says "Payment due at the venue" until an admin records a payment.
+* Player site dates now use the visitor's local calendar day (a bug showed yesterday's date between 00:00 and 05:30 India time).
+* Real Google sign-in, rotation of any secret, Render/Atlas/Vercel settings and the Git history decision remain **owner actions** (sections A, B, E, F).
