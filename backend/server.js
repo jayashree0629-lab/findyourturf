@@ -22,6 +22,7 @@ const seedAddons = require("./config/seedAddons");
 const mongoose = require("mongoose");
 const Booking = require("./models/Booking");
 const { createBookingIndexGuard } = require("./utils/bookingIndexGuard");
+const { publicWriteLimit } = require("./utils/publicWriteLimit");
 
 const app = express();
 const server = http.createServer(app);
@@ -122,6 +123,8 @@ const adminReportRoutes = require("./routes/adminReportRoutes");
 const adminExportRoutes = require("./routes/adminExportRoutes");
 const adminActivityRoutes = require("./routes/adminActivityRoutes");
 const adminNotificationRoutes = require("./routes/adminNotificationRoutes");
+// Generous per-address limit on the public routes that write data (see utils/publicWriteLimit.js).
+app.use(publicWriteLimit);
 app.use("/api/auth", authRoutes);
 
 // Admin account and admin team (P4)

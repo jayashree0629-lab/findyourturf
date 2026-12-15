@@ -674,3 +674,25 @@ test("permissions: every new admin route needs a login", async () => {
         assert.equal((await call(method, path, { body: method === "POST" ? {} : undefined })).status, 401, `${method} ${path}`);
     }
 });
+
+// ------------------------------------------------------------------------------ registration deadline (release candidate)
+test("deadline: a team can register through the whole deadline day (India time) but not after it", async () => {
+    const { deadlinePassed } = require("../routes/registrationRoutes");
+    const day = new Date("2026-06-10T00:00:00.000Z");                         // a date picked in the admin: the 10th
+    assert.equal(deadlinePassed(day, new Date("2026-06-10T18:00:00.000Z")), false, "still open late on the 10th (IST night)");
+    assert.equal(deadlinePassed(day, new Date("2026-06-10T18:29:59.000Z")), false, "23:59:59 IST on the 10th is still open");
+    assert.equal(deadlinePassed(day, new Date("2026-06-10T18:30:00.000Z")), true, "midnight IST ends the 10th");
+    assert.equal(deadlinePassed(undefined), false, "no deadline: never closed by this rule");
+    assert.equal(deadlinePassed("not a date"), false);
+});
+
+test("deadline: the public registration is refused after the deadline (403 DEADLINE_PASSED) and accepted before it", async () => {
+    const past = store.addEvent({ maxTeams: 3, registrationsCount: 0, registrationDeadline: new Date(Date.now() - 3 * 86400000) });
+    const refused = await signUp(past);
+    assert.equal(refused.status, 403);
+    assert.equal(refused.json.code, "DEADLINE_PASSED");
+    assert.match(refused.json.message, /deadline/i);
+    assert.equal(live(past).length, 0, "nothing was saved");
+    const future = store.addEvent({ maxTeams: 3, registrationsCount: 0, registrationDeadline: new Date(Date.now() + 3 * 86400000) });
+    assert.equal((await signUp(future)).status, 201);
+});

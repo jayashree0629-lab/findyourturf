@@ -31,6 +31,17 @@ function isRegistrationOpen(status) {
     return !REGISTRATION_CLOSED_STATUSES.includes(status);
 }
 
+// The deadline is a calendar day. Registration stays open through the END of that day in India (IST, UTC+5:30), so a team
+// can still register on the deadline day itself. An event without a usable deadline date is never closed by this rule.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+function deadlinePassed(deadline, now = new Date()) {
+    const d = deadline instanceof Date ? deadline : new Date(deadline);
+    if (Number.isNaN(d.getTime())) return false;
+    const istDay = new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+    const endOfDay = Date.parse(istDay + "T00:00:00.000Z") - IST_OFFSET_MS + 24 * 60 * 60 * 1000;
+    return now.getTime() >= endOfDay;
+}
+
 
 // ==========================================
 // INPUT CHECKS
@@ -176,6 +187,14 @@ router.post("/", async (req, res) => {
             return res.status(403).json({
                 success: false,
                 message: "Registration is closed for this tournament."
+            });
+        }
+
+        if (deadlinePassed(existingEvent.registrationDeadline)) {
+            return res.status(403).json({
+                success: false,
+                message: "The registration deadline for this tournament has passed.",
+                code: "DEADLINE_PASSED"
             });
         }
 
@@ -409,4 +428,5 @@ router.delete("/:id", protect, requirePermission("registrations.delete"), async 
 });
 
 
+router.deadlinePassed = deadlinePassed;
 module.exports = router;
