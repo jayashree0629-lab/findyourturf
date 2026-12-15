@@ -2,10 +2,10 @@ import {
   IconMenu,
   IconSearch,
   IconRefresh,
-  IconBell,
   IconLogout,
 } from "../common/Icons";
 import { getAdmin, logoutAdmin } from "../../services/auth";
+import NotificationBell from "../admin/NotificationBell";
 
 function handleLogout() {
   logoutAdmin();
@@ -71,14 +71,7 @@ export default function TopNavbar({
           </button>
         )}
 
-        <button
-          className="topbar-icon-btn"
-          title="Notifications"
-          aria-label="Notifications"
-        >
-          <IconBell size={18} />
-          <span className="notification-badge" />
-        </button>
+        <NotificationBell />
 
         <div className="topbar-user-profile" title={admin?.email || "Admin account"}>
           <div className="user-avatar-circle" style={{ width: "36px", height: "36px" }}>

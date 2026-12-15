@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import { getAdmin, logoutAdmin } from "../../services/auth";
+import { useAdminSession } from "../../services/adminSession";
+import { EXTRA_NAV_GROUPS, HIDDEN_EXISTING } from "../admin/navigation";
 import {
   IconDashboard,
   IconCalendar,
@@ -33,6 +35,7 @@ export default function Sidebar({
   counts = {},
 }) {
   const admin = getAdmin();
+  const { can, role } = useAdminSession();
 
   const handleNavClick = (tabId) => {
     setActiveTab(tabId);
@@ -75,6 +78,14 @@ export default function Sidebar({
       ],
     },
   ];
+
+  // Hide menu items the role cannot use, and add the P1-P4 pages after the existing groups.
+  const visibleGroups = [...groups, ...EXTRA_NAV_GROUPS]
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => !(HIDDEN_EXISTING[i.id] && !can(HIDDEN_EXISTING[i.id])) && !(i.permission && !can(i.permission))),
+    }))
+    .filter((g) => g.items.length > 0);
 
   return (
     <>
@@ -132,7 +143,7 @@ export default function Sidebar({
         </div>
 
         <div className="sidebar-nav-container">
-          {groups.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.label}>
               {!collapsed && <div className="nav-section-label">{group.label}</div>}
               {group.items.map((item) => {
@@ -167,6 +178,7 @@ export default function Sidebar({
             <div className="user-info-text">
               <span className="user-display-name">{admin?.name || "Admin"}</span>
               {admin?.email && <span className="user-role-email">{admin.email}</span>}
+              <span className="user-role-email" style={{ textTransform: "capitalize" }}>{role}</span>
             </div>
           </div>
           <button className="logout-nav-btn" onClick={handleLogout} title="Sign out">

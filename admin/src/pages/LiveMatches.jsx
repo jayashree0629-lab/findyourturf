@@ -4,6 +4,7 @@ import { socket } from "../services/socket";
 import { IconLive, IconPlus, IconEdit, IconTrash } from "../components/common/Icons";
 import Modal from "../components/common/Modal";
 import SmartImage from "../components/common/SmartImage";
+import { useAdminSession } from "../services/adminSession";
 import {
   createLiveMatch,
   getAdminLiveMatches,
@@ -49,6 +50,7 @@ function toLocalInput(value) {
 
 export default function LiveMatches() {
   const navigate = useNavigate();
+  const { can } = useAdminSession();
   const [matches, setMatches] = useState([]);
   const [activeTab, setActiveTab] = useState("LIVE");
 
@@ -307,9 +309,11 @@ export default function LiveMatches() {
                   <button className="btn btn-outline btn-sm" style={{ flex: 1 }} disabled={busyId === match._id} onClick={() => openEditModal(match)}>
                     <IconEdit size={14} /> Edit
                   </button>
+                  {can("liveMatches.delete") && (
                   <button className="btn btn-outline-danger btn-sm" style={{ flex: 1 }} disabled={busyId === match._id} onClick={() => handleDelete(match)}>
                     <IconTrash size={14} /> Delete
                   </button>
+                  )}
                 </div>
               </div>
             ))}

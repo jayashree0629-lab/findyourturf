@@ -113,8 +113,9 @@ export async function updateEvent(eventId, payload) {
   });
 }
 
-export async function deleteEvent(eventId) {
-  return request(`/api/events/${eventId}`, {
+// archive: true repeats the delete with ?confirm=archive after an admin agreed to keep the registrations (archive instead of delete).
+export async function deleteEvent(eventId, { archive = false } = {}) {
+  return request(`/api/events/${eventId}${archive ? "?confirm=archive" : ""}`, {
     method: "DELETE",
     headers: authHeaders(),
   });
