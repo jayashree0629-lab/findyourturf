@@ -72,6 +72,11 @@ function createLoginGuard({
             pairs.delete(`${email}|${ip}`);
             emails.delete(email);
         },
+        // An owner lifts the lock on one account (every address). Counters for that e-mail start again from zero.
+        unlockEmail(email) {
+            emails.delete(email);
+            for (const key of [...pairs.keys()]) if (key.startsWith(`${email}|`)) pairs.delete(key);
+        },
         reset() {
             pairs.clear();
             emails.clear();

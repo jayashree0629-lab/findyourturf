@@ -10,8 +10,9 @@ const Admin = require("../models/Admin");
 
 process.env.JWT_SECRET = "test-only-secret-not-used-anywhere-else";
 
-const EMAIL = "admin@turfhub.com"; // the seeder's default address
+const EMAIL = "first.owner@example.test"; // there is no default address any more: it must be configured
 const FAKE = "fake-configured-password-for-tests";
+const CONFIGURED = { SEED_ADMIN_EMAIL: EMAIL };
 
 let admins;
 let writes; // every operation that could add, change or remove an account
@@ -22,6 +23,7 @@ const record = (doc) => ({
     async save() { writes.push("save"); return this; }
 });
 Admin.findOne = async (filter) => admins.find((a) => a.email === filter.email) || null;
+Admin.countDocuments = async () => admins.length;
 Admin.create = async (doc) => {
     writes.push("create");
     const saved = record({ _id: `id-${admins.length + 1}`, ...doc });
@@ -41,7 +43,7 @@ const real = { log: console.log, warn: console.warn, error: console.error };
 // One server start with the given settings.
 async function start(settings = {}) {
     for (const name of VARIABLES) delete process.env[name];
-    Object.assign(process.env, settings);
+    Object.assign(process.env, CONFIGURED, settings);
     for (const level of Object.keys(real)) console[level] = (...args) => logs.push(args.join(" "));
     try {
         await seedAdmin();
@@ -150,12 +152,46 @@ test("a password on the publicly-known list is refused", async () => {
 });
 
 test("a database error does not stop the server starting", async () => {
-    const findOne = Admin.findOne;
-    Admin.findOne = async () => { throw new Error("stand-in database error"); };
+    const count = Admin.countDocuments;
+    Admin.countDocuments = async () => { throw new Error("stand-in database error"); };
     try {
         await assert.doesNotReject(start({ SEED_ADMIN_PASSWORD: FAKE }));
     } finally {
-        Admin.findOne = findOne;
+        Admin.countDocuments = count;
     }
     assert.match(logs.join("\n"), /Failed to seed admin account/);
+});
+
+// ---------------------------------------------------------------- P4 step 2: first-owner setup rules
+test("the first owner is created as an OWNER whose configured password must be changed at the first sign-in", async () => {
+    await start({ SEED_ADMIN_PASSWORD: FAKE });
+    assert.equal(admins.length, 1);
+    assert.equal(admins[0].role, "owner");
+    assert.equal(admins[0].mustChangePassword, true);
+});
+
+test("first-owner setup runs ONLY when there are no admins at all: with any admin present nothing is created, changed or reset", async () => {
+    admins = [await account("someone.else@example.test", "the-owners-own-password")];
+    const before = JSON.stringify(admins);
+    await start({ SEED_ADMIN_PASSWORD: FAKE, SEED_ADMIN_EMAIL: "brand.new@example.test", SEED_ADMIN_RESET: "true" });
+    assert.deepEqual(writes, []);
+    assert.equal(admins.length, 1);
+    assert.equal(JSON.stringify(admins), before);
+});
+
+test("there is no default e-mail address any more: without SEED_ADMIN_EMAIL (or with an invalid one) no owner is created", async () => {
+    for (const value of ["", "   ", "not-an-address", "a@b"]) {
+        await start({ SEED_ADMIN_PASSWORD: FAKE, SEED_ADMIN_EMAIL: value });
+        assert.deepEqual(writes, [], value);
+    }
+    assert.match(logs.join("\n"), /SEED_ADMIN_EMAIL is missing or not a valid address/);
+});
+
+test("a weak configured password is refused for the first owner (same rules as every admin password)", async () => {
+    for (const weak of ["short", "password123", "aaaaaaaaaaaaaaaa", "first.owner-and-more", "admin@123"]) {
+        await start({ SEED_ADMIN_PASSWORD: weak });
+        assert.deepEqual(writes, [], weak);
+    }
+    assert.match(logs.join("\n"), /was not accepted/);
+    assert.equal(logs.join("\n").includes("password123"), false, "the refused password is not printed");
 });

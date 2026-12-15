@@ -84,6 +84,16 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
             return res.status(401).json(BAD_LOGIN);
         }
 
+        // A temporary password that was never used within its time is dead. Said only AFTER the password was right,
+        // so it does not tell a stranger anything; the owner issues a new one.
+        if (admin.mustChangePassword === true && admin.tempPasswordExpiresAt && admin.tempPasswordExpiresAt.getTime() <= Date.now()) {
+            return res.status(403).json({
+                success: false,
+                message: "Your temporary password has expired. Ask an owner to create a new one for you.",
+                code: "TEMP_PASSWORD_EXPIRED"
+            });
+        }
+
         loginGuard.success(email, req.ip);
         await Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } });
 
@@ -96,7 +106,10 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
                 id: admin._id,
                 name: admin.name,
                 email: admin.email,
-                role: roleOf(admin)
+                role: roleOf(admin),
+                // Only present when true, so the reply is unchanged for everyone else. While true the account can do nothing
+                // except change its password (POST /api/auth/change-password).
+                ...(admin.mustChangePassword === true ? { mustChangePassword: true } : {})
             }
         });
 
@@ -111,7 +124,7 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
 // GET /api/auth/me
 // ==========================================
 router.get("/me", protect, requirePermission("account.self"), (req, res) => {
-    res.json({ success: true, admin: { id: req.admin.adminId, name: req.admin.name, email: req.admin.email, role: req.admin.role } });
+    res.json({ success: true, admin: { id: req.admin.adminId, name: req.admin.name, email: req.admin.email, role: req.admin.role, ...(req.admin.mustChangePassword ? { mustChangePassword: true } : {}) } });
 });
 
 // ==========================================
@@ -137,6 +150,10 @@ router.post("/change-password", protect, requirePermission("account.self"), asyn
 
         admin.password = await bcrypt.hash(next, 12);
         admin.tokenVersion = (admin.tokenVersion || 0) + 1;
+        // Choosing a new password ends the "temporary" state: the old (temporary) password no longer matches anything.
+        admin.mustChangePassword = undefined;
+        admin.tempPasswordExpiresAt = undefined;
+        admin.passwordChangedAt = new Date();
         await admin.save();
 
         res.json({ success: true, message: "Password changed. Other sessions were signed out.", token: signToken(admin) });
@@ -148,6 +165,7 @@ router.post("/change-password", protect, requirePermission("account.self"), asyn
 
 // Exposed so tests can reset the lock between cases.
 router.loginGuard = loginGuard;
+router.signToken = signToken;
 router.loginAttemptLimiter = loginAttemptLimiter;
 
 module.exports = router;

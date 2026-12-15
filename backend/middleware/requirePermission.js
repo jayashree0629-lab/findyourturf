@@ -20,6 +20,7 @@ const { can, PERMISSIONS } = require("../utils/adminPermissions");
 const audit = require("../utils/audit");
 
 const FORBIDDEN = "You do not have permission to do this.";
+const PASSWORD_CHANGE_MESSAGE = "You must choose a new password before you can continue.";
 
 function requirePermission(permission, options = {}) {
     if (!Object.prototype.hasOwnProperty.call(PERMISSIONS, permission)) {
@@ -40,6 +41,11 @@ function requirePermission(permission, options = {}) {
             audit.record(audit.buildEntry(req, { statusCode: 403 }, { action: permission, outcome: "denied", reason }));
             return res.status(403).json({ success: false, message, code });
         };
+
+        // A temporary password may only be used to choose a new one. Every other admin route is closed until then.
+        if (admin.mustChangePassword && permission !== "account.self") {
+            return res.status(403).json({ success: false, message: PASSWORD_CHANGE_MESSAGE, code: "PASSWORD_CHANGE_REQUIRED" });
+        }
 
         if (!can(admin.role, permission)) return refuse(FORBIDDEN, "FORBIDDEN", "role has no permission");
 
@@ -71,3 +77,4 @@ function requirePermission(permission, options = {}) {
 
 module.exports = requirePermission;
 module.exports.FORBIDDEN = FORBIDDEN;
+module.exports.PASSWORD_CHANGE_MESSAGE = PASSWORD_CHANGE_MESSAGE;

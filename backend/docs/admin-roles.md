@@ -16,6 +16,8 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 
 | Permission | Owner | Manager | Staff |
 |---|:--:|:--:|:--:|
+| `team.view` | ✔ | – | – |
+| `team.manage` | ✔ | – | – |
 | `account.self` | ✔ | ✔ | ✔ |
 | `dashboard.view` | ✔ | ✔ | ✔ |
 | `system.view` | ✔ | ✔ | – |
@@ -64,6 +66,15 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `POST /api/addons` | `addons.manage` | ✔ | ✔ | – |
 | `PUT /api/addons/:id` | `addons.manage` | ✔ | ✔ | – |
 | `DELETE /api/addons/:id` | `addons.manage` | ✔ | ✔ | – |
+| `GET /api/admin/me` | `account.self` | ✔ | ✔ | ✔ |
+| `POST /api/admin/me/sign-out-everywhere` | `account.self` | ✔ | ✔ | ✔ |
+| `GET /api/admin/team` | `team.view` | ✔ | – | – |
+| `POST /api/admin/team` | `team.manage` | ✔ | – | – |
+| `PUT /api/admin/team/:id` | `team.manage` | ✔ | – | – |
+| `POST /api/admin/team/:id/deactivate` | `team.manage` | ✔ | – | – |
+| `POST /api/admin/team/:id/activate` | `team.manage` | ✔ | – | – |
+| `POST /api/admin/team/:id/reset-password` | `team.manage` | ✔ | – | – |
+| `POST /api/admin/team/:id/unlock` | `team.manage` | ✔ | – | – |
 | `GET /api/auth/me` | `account.self` | ✔ | ✔ | ✔ |
 | `POST /api/auth/change-password` | `account.self` | ✔ | ✔ | ✔ |
 | `GET /api/bookings` | `bookings.view` | ✔ | ✔ | ✔ |

@@ -25,6 +25,10 @@ const OWNER_MANAGER = [OWNER, MANAGER];
 
 // permission -> roles that have it
 const PERMISSIONS = Object.freeze({
+    // --- the admin team (owner only)
+    "team.view": [OWNER],                // list admin accounts
+    "team.manage": [OWNER],              // add, change role, switch off / on, reset password, unlock
+
     // --- own account, dashboard
     "account.self": ALL,                 // see my details, change my own password
     "dashboard.view": ALL,               // overview numbers (the page the admin opens first)

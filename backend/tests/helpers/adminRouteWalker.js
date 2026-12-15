@@ -12,6 +12,7 @@ const ROUTES_DIR = path.join(__dirname, "..", "..", "routes");
 // file -> [ [export name or null, mount path] ]  (mounted in server.js)
 const MOUNTS = {
     "addonRoutes.js": [[null, "/api/addons"]],
+    "adminRoutes.js": [[null, "/api/admin"]],
     "authRoutes.js": [[null, "/api/auth"]],
     "bookingRoutes.js": [[null, "/api/bookings"]],
     "chatRoutes.js": [[null, "/api/chat"]],

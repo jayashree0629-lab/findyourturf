@@ -52,7 +52,7 @@ test("an existing admin's token (made before versions existed: no 'tv', account 
     const protect = makeProtect({ [ID]: legacyAccount });
     const r = await call(protect, bearer(sign({ adminId: ID, email: "old@example.com" })));
     assert.equal(r.passed, true);
-    assert.deepEqual(r.req.admin, { adminId: ID, email: "old@example.com", name: "Old", role: "owner" });
+    assert.deepEqual(r.req.admin, { adminId: ID, email: "old@example.com", name: "Old", role: "owner", mustChangePassword: false });
 });
 
 test("a token signed with another secret, expired, unsigned, or another algorithm is refused", async () => {

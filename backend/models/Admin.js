@@ -44,6 +44,32 @@ const adminSchema = new mongoose.Schema(
             default: undefined
         },
 
+        // True while the account has only a temporary password (new team member, password reset, first owner). The admin
+        // can sign in but may do nothing except change the password (middleware/requirePermission.js).
+        mustChangePassword: {
+            type: Boolean,
+            default: undefined
+        },
+        // A temporary password stops working for sign-in after this time (the first owner's has no expiry).
+        tempPasswordExpiresAt: {
+            type: Date,
+            default: undefined
+        },
+        passwordChangedAt: {
+            type: Date,
+            default: undefined
+        },
+        // Who created / switched off the account (team management). Plain ids and e-mail text, for the activity trail.
+        createdBy: {
+            adminId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+            email: { type: String, default: undefined }
+        },
+        disabledAt: { type: Date, default: undefined },
+        disabledBy: {
+            adminId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+            email: { type: String, default: undefined }
+        },
+
         lastLoginAt: {
             type: Date,
             default: undefined

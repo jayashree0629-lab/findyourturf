@@ -22,6 +22,7 @@ const auditLogSchema = new mongoose.Schema(
         status: { type: Number, default: 0 },                      // the HTTP status that was answered
         fields: { type: [String], default: undefined },            // names of the fields that were sent (never values)
         amount: { type: Number, default: undefined },              // money actions only
+        detail: { type: String, default: undefined },                // what changed, in fixed wording (e.g. "role staff -> manager")
         reason: { type: String, default: "" },                     // why a request was refused (fixed wording)
         ip: { type: String, default: "" }                          // shortened: the last part of the address is blanked
     },

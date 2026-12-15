@@ -57,7 +57,7 @@ async function through(entry, who, { params = {}, body = {} } = {}) {
 // R = rows are permissions; columns owner / manager / staff. This copy is deliberately separate from utils/adminPermissions.js:
 // changing who may do something now needs a change in BOTH places, so it cannot happen by accident.
 const EXPECTED = {
-    "account.self": "OMS", "dashboard.view": "OMS", "system.view": "OM-", "finance.view": "OM-",
+    "account.self": "OMS", "team.view": "O--", "team.manage": "O--", "dashboard.view": "OMS", "system.view": "OM-", "finance.view": "OM-",
     "bookings.view": "OMS", "bookings.confirm": "OMS", "bookings.cancel": "OMS", "bookings.cancelAny": "OM-",
     "payments.view": "OMS", "payments.record": "OMS", "payments.refund": "OM-", "payments.acceptLegacy": "OM-",
     "turfs.manage": "OM-", "turfs.delete": "OM-", "owners.manage": "OM-", "ownerAlerts.manage": "OMS",
@@ -105,6 +105,15 @@ const GUARDED = [
     ["POST /api/addons", "addons.manage"],
     ["PUT /api/addons/:id", "addons.manage"],
     ["DELETE /api/addons/:id", "addons.manage"],
+    ["GET /api/admin/me", "account.self"],
+    ["POST /api/admin/me/sign-out-everywhere", "account.self"],
+    ["GET /api/admin/team", "team.view"],
+    ["POST /api/admin/team", "team.manage"],
+    ["PUT /api/admin/team/:id", "team.manage"],
+    ["POST /api/admin/team/:id/deactivate", "team.manage"],
+    ["POST /api/admin/team/:id/activate", "team.manage"],
+    ["POST /api/admin/team/:id/reset-password", "team.manage"],
+    ["POST /api/admin/team/:id/unlock", "team.manage"],
     ["GET /api/auth/me", "account.self"],
     ["POST /api/auth/change-password", "account.self"],
     ["GET /api/bookings", "bookings.view"],
@@ -258,7 +267,7 @@ test("every permission in the table is used by at least one route, except the tw
 });
 
 // ---------------------------------------------------------------- 3. route x role: allowed exactly as the matrix says
-test("route x role: all 76 admin routes x 5 kinds of account answer exactly as the matrix says", async () => {
+test("route x role: all admin routes x 5 kinds of account answer exactly as the matrix says", async () => {
     // the bookings cancel route has an extra limit for staff; it is tested on its own below
     const origFind = Booking.findById;
     Booking.findById = () => ({ select() { return this; }, lean: async () => ({ bookingDate: new Date() }) });

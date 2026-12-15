@@ -51,6 +51,12 @@ function buildEntry(req, res, { action, outcome, reason = "", withAmount = false
         reason,
         ip: shortenIp(req.ip)
     };
+    // A handler may add what it did, in fixed wording (never a typed value): res.locals.auditDetail = "role staff -> manager",
+    // res.locals.auditTargets = { admin: "<24-character id>" }.
+    const locals = (res && res.locals) || {};
+    if (typeof locals.auditDetail === "string") entry.detail = locals.auditDetail.replace(/[\u0000-\u001F]/g, " ").slice(0, 200);
+    const extra = targetsOf(locals.auditTargets);
+    if (extra) entry.targets = { ...(entry.targets || {}), ...extra };
     if (withAmount) {
         const amount = Number(req.body && req.body.amount);
         if (Number.isFinite(amount) && amount >= 0 && amount < 1e9) entry.amount = amount;

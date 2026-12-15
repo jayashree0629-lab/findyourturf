@@ -45,14 +45,14 @@ function createProtect({ findAdmin, getSecret = () => process.env.JWT_SECRET } =
 
         // Same fields as before (adminId, email, name) plus the ROLE, read from the account on every request so that a
         // demotion works at once. Accounts saved before roles existed have none and count as owner (utils/adminPermissions.js).
-        req.admin = { adminId: String(admin._id), email: admin.email, name: admin.name, role: roleOf(admin) };
+        req.admin = { adminId: String(admin._id), email: admin.email, name: admin.name, role: roleOf(admin), mustChangePassword: admin.mustChangePassword === true };
         return next();
     };
 }
 
 // The real one: reads the admin from the database. (The model is loaded lazily so unit tests can use createProtect.)
 const protect = createProtect({
-    findAdmin: (id) => require("../models/Admin").findById(id).select("name email active tokenVersion role").lean()
+    findAdmin: (id) => require("../models/Admin").findById(id).select("name email active tokenVersion role mustChangePassword").lean()
 });
 protect.isAdminGuard = true;
 
