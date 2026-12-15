@@ -32,6 +32,8 @@ const PERMISSIONS = Object.freeze({
     // --- own account, dashboard
     "account.self": ALL,                 // see my details, change my own password
     "dashboard.view": ALL,               // overview numbers (the page the admin opens first)
+    "reports.view": OWNER_MANAGER,       // admin reports (bookings, revenue, payments, refunds, registrations, add-ons); staff see no financial summaries
+    "exports.run": OWNER_MANAGER,        // download CSV exports (contact details masked unless players.contact allows full)
     "system.view": OWNER_MANAGER,        // server safety status
     "finance.view": OWNER_MANAGER,       // revenue totals and money summaries (staff see the dashboard without them)
 

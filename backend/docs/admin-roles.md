@@ -20,6 +20,8 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `team.manage` | ✔ | – | – |
 | `account.self` | ✔ | ✔ | ✔ |
 | `dashboard.view` | ✔ | ✔ | ✔ |
+| `reports.view` | ✔ | ✔ | – |
+| `exports.run` | ✔ | ✔ | – |
 | `system.view` | ✔ | ✔ | – |
 | `finance.view` | ✔ | ✔ | – |
 | `bookings.view` | ✔ | ✔ | ✔ |
@@ -99,6 +101,18 @@ The admin site can read the signed-in admin's role from `POST /api/auth/login` (
 | `POST /api/admin/addon-orders/:id/cancel` | `addons.manage` | ✔ | ✔ | – |
 | `POST /api/admin/addon-orders/:id/reinstate` | `addons.manage` | ✔ | ✔ | – |
 | `POST /api/admin/addon-orders/:id/note` | `addons.manage` | ✔ | ✔ | – |
+| `GET /api/admin/reports/overview` | `reports.view` | ✔ | ✔ | – |
+| `GET /api/admin/reports/bookings` | `reports.view` | ✔ | ✔ | – |
+| `GET /api/admin/reports/revenue` | `reports.view` | ✔ | ✔ | – |
+| `GET /api/admin/reports/payments` | `reports.view` | ✔ | ✔ | – |
+| `GET /api/admin/reports/refunds` | `reports.view` | ✔ | ✔ | – |
+| `GET /api/admin/reports/registrations` | `reports.view` | ✔ | ✔ | – |
+| `GET /api/admin/reports/addons` | `reports.view` | ✔ | ✔ | – |
+| `GET /api/admin/exports/bookings.csv` | `exports.run` | ✔ | ✔ | – |
+| `GET /api/admin/exports/payments.csv` | `exports.run` | ✔ | ✔ | – |
+| `GET /api/admin/exports/refunds.csv` | `exports.run` | ✔ | ✔ | – |
+| `GET /api/admin/exports/registrations.csv` | `exports.run` | ✔ | ✔ | – |
+| `GET /api/admin/exports/addon-orders.csv` | `exports.run` | ✔ | ✔ | – |
 | `GET /api/admin/me` | `account.self` | ✔ | ✔ | ✔ |
 | `POST /api/admin/me/sign-out-everywhere` | `account.self` | ✔ | ✔ | ✔ |
 | `GET /api/admin/team` | `team.view` | ✔ | – | – |

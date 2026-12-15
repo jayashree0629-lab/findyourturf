@@ -57,7 +57,7 @@ async function through(entry, who, { params = {}, body = {} } = {}) {
 // R = rows are permissions; columns owner / manager / staff. This copy is deliberately separate from utils/adminPermissions.js:
 // changing who may do something now needs a change in BOTH places, so it cannot happen by accident.
 const EXPECTED = {
-    "account.self": "OMS", "team.view": "O--", "team.manage": "O--", "dashboard.view": "OMS", "system.view": "OM-", "finance.view": "OM-",
+    "account.self": "OMS", "team.view": "O--", "team.manage": "O--", "dashboard.view": "OMS", "system.view": "OM-", "finance.view": "OM-", "reports.view": "OM-", "exports.run": "OM-",
     "bookings.view": "OMS", "bookings.confirm": "OMS", "bookings.cancel": "OMS", "bookings.cancelAny": "OM-",
     "payments.view": "OMS", "payments.record": "OMS", "payments.refund": "OM-", "payments.acceptLegacy": "OM-",
     "turfs.manage": "OM-", "turfs.delete": "OM-", "owners.manage": "OM-", "ownerAlerts.manage": "OMS",
@@ -130,6 +130,18 @@ const GUARDED = [
     ["POST /api/admin/addon-orders/:id/cancel", "addons.manage"],
     ["POST /api/admin/addon-orders/:id/reinstate", "addons.manage"],
     ["POST /api/admin/addon-orders/:id/note", "addons.manage"],
+    ["GET /api/admin/reports/overview", "reports.view"],
+    ["GET /api/admin/reports/bookings", "reports.view"],
+    ["GET /api/admin/reports/revenue", "reports.view"],
+    ["GET /api/admin/reports/payments", "reports.view"],
+    ["GET /api/admin/reports/refunds", "reports.view"],
+    ["GET /api/admin/reports/registrations", "reports.view"],
+    ["GET /api/admin/reports/addons", "reports.view"],
+    ["GET /api/admin/exports/bookings.csv", "exports.run"],
+    ["GET /api/admin/exports/payments.csv", "exports.run"],
+    ["GET /api/admin/exports/refunds.csv", "exports.run"],
+    ["GET /api/admin/exports/registrations.csv", "exports.run"],
+    ["GET /api/admin/exports/addon-orders.csv", "exports.run"],
     ["GET /api/admin/me", "account.self"],
     ["POST /api/admin/me/sign-out-everywhere", "account.self"],
     ["GET /api/admin/team", "team.view"],

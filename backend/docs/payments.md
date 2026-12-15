@@ -37,3 +37,7 @@ nothing is counted as revenue until an admin accepts it (`accept-legacy`) or rec
 ## History and add-on orders (P4 Step 5)
 
 Read-only history, totals, refunds due, claims, unverified and ledger-check routes, and add-on order management, are described in `admin-payments-addons-api.md`. They never change money.
+
+## Reports and exports (P4 Step 6)
+
+Reports and CSV exports use the same ledger figures; see `admin-reports-exports-api.md`.

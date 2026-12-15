@@ -64,6 +64,8 @@ const corsOptions = {
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Booking-Key"],
+  // lets the admin site read the file name and paging of a CSV export from the answer
+  exposedHeaders: ["Content-Disposition", "X-Total-Count", "X-Page", "X-Has-More"],
   optionsSuccessStatus: 204,
 };
 
@@ -116,6 +118,8 @@ const adminPlayerRoutes = require("./routes/adminPlayerRoutes");
 const adminRegistrationRoutes = require("./routes/adminRegistrationRoutes");
 const adminPaymentRoutes = require("./routes/adminPaymentRoutes");
 const adminAddonOrderRoutes = require("./routes/adminAddonOrderRoutes");
+const adminReportRoutes = require("./routes/adminReportRoutes");
+const adminExportRoutes = require("./routes/adminExportRoutes");
 app.use("/api/auth", authRoutes);
 
 // Admin account and admin team (P4)
@@ -123,6 +127,8 @@ app.use("/api/admin/players", adminPlayerRoutes);
 app.use("/api/admin/registrations", adminRegistrationRoutes);
 app.use("/api/admin/payments", adminPaymentRoutes);
 app.use("/api/admin/addon-orders", adminAddonOrderRoutes);
+app.use("/api/admin/reports", adminReportRoutes);
+app.use("/api/admin/exports", adminExportRoutes);
 app.use("/api/admin", adminRoutes);
 
 const eventRoutes = require("./routes/eventRoutes");
