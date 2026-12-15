@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const PlayerRequest = require("../models/PlayerRequest");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, hashPhone, cleanText, cleanMultiline } = require("../utils/phone");
 
 const router = express.Router();
@@ -289,7 +290,7 @@ router.post("/:id/close", async (req, res) => {
 // ==========================================
 // ADMIN
 // ==========================================
-router.get("/admin/all", protect, async (req, res) => {
+router.get("/admin/all", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         const docs = await PlayerRequest.find().sort({ createdAt: -1 }).limit(300);
         res.json({
@@ -304,7 +305,7 @@ router.get("/admin/all", protect, async (req, res) => {
     }
 });
 
-router.put("/admin/:id/status", protect, async (req, res) => {
+router.put("/admin/:id/status", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         const status = req.body.status;
         if (!["Open", "Closed", "Removed"].includes(status)) {

@@ -2,16 +2,17 @@ const express = require("express");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
 // User records hold names, e-mail addresses and phone numbers, so EVERY route
 // here needs an admin login.
-router.use(protect);
+// Every route below checks the admin login AND the role (see utils/adminPermissions.js).
 
 // CREATE USER
-router.post("/", async (req, res) => {
+router.post("/", protect, requirePermission("players.manage"), async (req, res) => {
     try {
         const { name, email, phone } = req.body || {};
 
@@ -58,7 +59,7 @@ router.post("/", async (req, res) => {
 
 
 // GET ALL USERS
-router.get("/", async (req, res) => {
+router.get("/", protect, requirePermission("players.view", { audit: true }), async (req, res) => {
     try {
         const users = await User.find();
 
@@ -73,7 +74,7 @@ router.get("/", async (req, res) => {
 
 
 // GET USER BY ID
-router.get("/:id", async (req, res) => {
+router.get("/:id", protect, requirePermission("players.view"), async (req, res) => {
     try {
         const user = mongoose.isValidObjectId(req.params.id)
             ? await User.findById(req.params.id)

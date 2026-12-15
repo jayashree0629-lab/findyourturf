@@ -1,6 +1,7 @@
 const express = require("express");
 const Visitor = require("../models/Visitor");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 
 const router = express.Router();
 
@@ -154,7 +155,7 @@ router.post("/register", async (req, res) => {
 // LIST VISITORS - ADMIN ONLY
 //   ?page=1&limit=50  (optional; defaults to a single generous page)
 // ==========================================
-router.get("/", protect, async (req, res) => {
+router.get("/", protect, requirePermission("players.view", { audit: true }), async (req, res) => {
     try {
         const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);

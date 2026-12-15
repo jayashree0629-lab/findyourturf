@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const CommunityPost = require("../models/CommunityPost");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, hashPhone, cleanText, cleanMultiline } = require("../utils/phone");
 
 const router = express.Router();
@@ -174,7 +175,7 @@ router.post("/posts/:id/delete", async (req, res) => {
 // ==========================================
 // ADMIN
 // ==========================================
-router.get("/admin-posts", protect, async (req, res) => {
+router.get("/admin-posts", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         const docs = await CommunityPost.find().sort({ pinned: -1, createdAt: -1 }).limit(200);
         res.json({
@@ -190,7 +191,7 @@ router.get("/admin-posts", protect, async (req, res) => {
 });
 
 // Official announcement (shown with a badge; pinned by default).
-router.post("/admin-posts", protect, async (req, res) => {
+router.post("/admin-posts", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         const text = cleanMultiline(req.body.text, 600);
         if (text.length < 3) return res.status(400).json({ message: "Write the announcement first." });
@@ -211,7 +212,7 @@ router.post("/admin-posts", protect, async (req, res) => {
     }
 });
 
-router.put("/admin-posts/:id", protect, async (req, res) => {
+router.put("/admin-posts/:id", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         if (!isValidId(req.params.id)) return res.status(404).json({ message: "Post not found." });
         const update = {};
@@ -226,7 +227,7 @@ router.put("/admin-posts/:id", protect, async (req, res) => {
     }
 });
 
-router.delete("/admin-posts/:id", protect, async (req, res) => {
+router.delete("/admin-posts/:id", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         if (!isValidId(req.params.id)) return res.status(404).json({ message: "Post not found." });
         await CommunityPost.findByIdAndDelete(req.params.id);

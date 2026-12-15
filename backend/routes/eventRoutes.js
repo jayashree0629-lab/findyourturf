@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Event = require("../models/Event");
 const Tournament = require("../models/Tournament");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
@@ -14,7 +15,7 @@ function isValidObjectId(id) {
   );
 }
 
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, requirePermission("events.manage"), async (req, res) => {
   try {
     const event = await Event.create(req.body);
 
@@ -84,7 +85,7 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, requirePermission("events.manage"), async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({
@@ -124,7 +125,7 @@ router.put("/:id", protect, async (req, res) => {
   }
 });
 
-router.delete("/:id", protect, async (req, res) => {
+router.delete("/:id", protect, requirePermission("events.delete"), async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({

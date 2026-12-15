@@ -35,6 +35,15 @@ const adminSchema = new mongoose.Schema(
             default: 0
         },
 
+        // owner | manager | staff (see utils/adminPermissions.js). Accounts created before roles existed have no value
+        // and count as owner. Do not add a default here: that would silently turn every old account into whatever the
+        // default is the next time it is saved.
+        role: {
+            type: String,
+            enum: ["owner", "manager", "staff"],
+            default: undefined
+        },
+
         lastLoginAt: {
             type: Date,
             default: undefined

@@ -3,9 +3,19 @@ const mongoose = require("mongoose");
 const Registration = require("../models/Registration");
 const Event = require("../models/Event");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
+
+// Staff (the lowest admin role) may only CONFIRM a registration: the request must contain nothing but status "Confirmed".
+// Owners and managers may change anything (permission "registrations.edit"). Returns null when allowed.
+function staffMayOnlyConfirm(req) {
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const keys = Object.keys(body);
+    if (keys.length === 1 && keys[0] === "status" && body.status === "Confirmed") return null;
+    return "Staff can only confirm a registration. Please ask a manager or an owner to make other changes.";
+}
 
 // Registrations hold names, phone numbers and e-mail addresses. Submitting one
 // is public (external forms post here); everything else needs an admin login.
@@ -155,7 +165,7 @@ router.post("/", async (req, res) => {
 // GET ALL REGISTRATIONS - ADMIN
 // GET /api/registrations
 // ==========================================
-router.get("/", protect, async (req, res) => {
+router.get("/", protect, requirePermission("registrations.view", { audit: true }), async (req, res) => {
     try {
         const registrations = await Registration.find()
             .populate("event", "eventName sport eventDate")
@@ -181,7 +191,7 @@ router.get("/", protect, async (req, res) => {
 // GET REGISTRATIONS FOR ONE EVENT - ADMIN
 // GET /api/registrations/event/:eventId
 // ==========================================
-router.get("/event/:eventId", protect, async (req, res) => {
+router.get("/event/:eventId", protect, requirePermission("registrations.view", { audit: true }), async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.eventId)) {
             return res.status(404).json({ success: false, message: "Event not found" });
@@ -213,7 +223,7 @@ router.get("/event/:eventId", protect, async (req, res) => {
 // GET SINGLE REGISTRATION - ADMIN
 // GET /api/registrations/:id
 // ==========================================
-router.get("/:id", protect, async (req, res) => {
+router.get("/:id", protect, requirePermission("registrations.view"), async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
 
@@ -241,7 +251,7 @@ router.get("/:id", protect, async (req, res) => {
 // UPDATE REGISTRATION - ADMIN
 // PUT /api/registrations/:id
 // ==========================================
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, requirePermission("registrations.confirm", { scope: { unless: "registrations.edit", check: staffMayOnlyConfirm } }), async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
 
@@ -284,7 +294,7 @@ router.put("/:id", protect, async (req, res) => {
 // DELETE REGISTRATION - ADMIN
 // DELETE /api/registrations/:id
 // ==========================================
-router.delete("/:id", protect, async (req, res) => {
+router.delete("/:id", protect, requirePermission("registrations.delete"), async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
 

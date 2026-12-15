@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Coupon = require("../models/Coupon");
 const Booking = require("../models/Booking");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, cleanText } = require("../utils/phone");
 const { slotStartMs } = require("../utils/turfPricing");
 const {
@@ -209,7 +210,7 @@ couponRouter.get("/mine", async (req, res) => {
 // ---------------------------------------------------------------------------
 // COUPONS - ADMIN
 // ---------------------------------------------------------------------------
-couponRouter.get("/", protect, async (req, res) => {
+couponRouter.get("/", protect, requirePermission("coupons.view"), async (req, res) => {
     try {
         const docs = await Coupon.find().sort({ createdAt: -1 }).limit(500);
         res.json({ coupons: docs });
@@ -218,7 +219,7 @@ couponRouter.get("/", protect, async (req, res) => {
     }
 });
 
-couponRouter.post("/", protect, async (req, res) => {
+couponRouter.post("/", protect, requirePermission("coupons.manage"), async (req, res) => {
     try {
         const type = req.body.type === "FLAT" ? "FLAT" : "PERCENT";
         const value = Number(req.body.value);
@@ -275,7 +276,7 @@ couponRouter.post("/", protect, async (req, res) => {
     }
 });
 
-couponRouter.put("/:id", protect, async (req, res) => {
+couponRouter.put("/:id", protect, requirePermission("coupons.manage"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Coupon not found." });
@@ -290,7 +291,7 @@ couponRouter.put("/:id", protect, async (req, res) => {
     }
 });
 
-couponRouter.delete("/:id", protect, async (req, res) => {
+couponRouter.delete("/:id", protect, requirePermission("coupons.delete"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Coupon not found." });

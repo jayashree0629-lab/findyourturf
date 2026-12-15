@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { roleOf } = require("../utils/adminPermissions");
 
 // Admin sign-in check used by every admin-only route.
 //
@@ -42,15 +43,16 @@ function createProtect({ findAdmin, getSecret = () => process.env.JWT_SECRET } =
             return unauthorised(res, "Invalid or expired token");
         }
 
-        // Same fields as before (adminId, email) plus the name.
-        req.admin = { adminId: String(admin._id), email: admin.email, name: admin.name };
+        // Same fields as before (adminId, email, name) plus the ROLE, read from the account on every request so that a
+        // demotion works at once. Accounts saved before roles existed have none and count as owner (utils/adminPermissions.js).
+        req.admin = { adminId: String(admin._id), email: admin.email, name: admin.name, role: roleOf(admin) };
         return next();
     };
 }
 
 // The real one: reads the admin from the database. (The model is loaded lazily so unit tests can use createProtect.)
 const protect = createProtect({
-    findAdmin: (id) => require("../models/Admin").findById(id).select("name email active tokenVersion").lean()
+    findAdmin: (id) => require("../models/Admin").findById(id).select("name email active tokenVersion role").lean()
 });
 protect.isAdminGuard = true;
 

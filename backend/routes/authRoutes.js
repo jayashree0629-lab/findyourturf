@@ -4,6 +4,8 @@ const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const Admin = require("../models/Admin");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
+const { roleOf } = require("../utils/adminPermissions");
 const { checkPassword } = require("../utils/adminPolicy");
 const { createLoginGuard } = require("../utils/loginGuard");
 const { createRateLimiter } = require("../utils/rateLimit");
@@ -93,7 +95,8 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
             admin: {
                 id: admin._id,
                 name: admin.name,
-                email: admin.email
+                email: admin.email,
+                role: roleOf(admin)
             }
         });
 
@@ -107,8 +110,8 @@ router.post("/login", loginAttemptLimiter, async (req, res) => {
 // WHO AM I
 // GET /api/auth/me
 // ==========================================
-router.get("/me", protect, (req, res) => {
-    res.json({ success: true, admin: { id: req.admin.adminId, name: req.admin.name, email: req.admin.email } });
+router.get("/me", protect, requirePermission("account.self"), (req, res) => {
+    res.json({ success: true, admin: { id: req.admin.adminId, name: req.admin.name, email: req.admin.email, role: req.admin.role } });
 });
 
 // ==========================================
@@ -116,7 +119,7 @@ router.get("/me", protect, (req, res) => {
 // POST /api/auth/change-password
 // Signs every other session out (tokenVersion) and returns a fresh token for this one.
 // ==========================================
-router.post("/change-password", protect, async (req, res) => {
+router.post("/change-password", protect, requirePermission("account.self"), async (req, res) => {
     try {
         const body = req.body && typeof req.body === "object" ? req.body : {};
         const current = typeof body.currentPassword === "string" ? body.currentPassword : "";

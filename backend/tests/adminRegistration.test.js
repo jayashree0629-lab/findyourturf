@@ -76,7 +76,7 @@ test("an existing admin still signs in the same way, and the token is accepted",
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.deepEqual(Object.keys(body), ["success", "message", "token", "admin"]);
-    assert.deepEqual(body.admin, { id: EXISTING_ID, name: "Existing", email: "existing@example.test" });
+    assert.deepEqual(body.admin, { id: EXISTING_ID, name: "Existing", email: "existing@example.test", role: "owner" });
     const claims = jwt.verify(body.token, process.env.JWT_SECRET);
     assert.equal(claims.exp - claims.iat, 24 * 60 * 60);
     const guarded = await fetch(`${base}/api/private`, { headers: { Authorization: `Bearer ${body.token}` } });

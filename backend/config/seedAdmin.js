@@ -42,7 +42,7 @@ async function seedAdmin() {
     if (await Admin.findOne({ email })) return;
 
     const hashed = await bcrypt.hash(password, 12);
-    await Admin.create({ name, email, password: hashed });
+    await Admin.create({ name, email, password: hashed, role: "owner" });
 
     console.log(`🔑 Created admin account: ${email}`);
   } catch (err) {

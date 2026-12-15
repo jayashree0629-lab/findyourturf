@@ -5,6 +5,7 @@ const Turf = require("../models/Turf");
 const User = require("../models/User");
 const AddonBooking = require("../models/AddonBooking");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { computeBookingPrice, slotStartMs } = require("../utils/turfPricing");
 const { resolveAddons } = require("../utils/addonPricing");
 const { normalisePhone } = require("../utils/phone");
@@ -20,6 +21,18 @@ const { readBookingKey, hashBookingKey, visibleTo, mayAct } = require("../utils/
 const V = require("../utils/bookingValidation");
 
 const router = express.Router();
+
+// Staff (the lowest admin role) may cancel only bookings whose playing day is TODAY in Coimbatore. Owners and managers
+// can cancel any booking (permission "bookings.cancelAny"). Returns null when allowed, or the sentence to show.
+// A booking that does not exist is let through: the cancel route itself answers "not found".
+async function staffSameDayOnly(req) {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return null;
+    const found = await Booking.findById(req.params.id).select("bookingDate").lean();
+    if (!found || !found.bookingDate) return null;
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const playDay = new Date(found.bookingDate).toISOString().slice(0, 10); // booking dates are stored as a day at midnight UTC
+    return playDay === today ? null : "Staff can only cancel bookings for today. Please ask a manager or an owner to cancel this one.";
+}
 
 // Looking up and cancelling bookings by phone number can be tried over and over, so both are limited per address.
 // The limits are generous (one network can be a whole campus); they only stop scripts that try numbers in bulk.
@@ -595,7 +608,7 @@ router.post("/", requireBookingReady, async (req, res) => {
 // ==========================================
 // GET ALL BOOKINGS - ADMIN ONLY
 // ==========================================
-router.get("/", protect, async (req, res) => {
+router.get("/", protect, requirePermission("bookings.view"), async (req, res) => {
     try {
         const bookings = await Booking.find()
             .populate("user")
@@ -746,7 +759,7 @@ async function recordPayment(req, res, booking, entry, { source = "admin", membe
 }
 
 // Record money received for a booking (pay-at-venue cash, UPI at the counter, a teammate's share, a part payment).
-router.post("/:id/payments", protect, async (req, res) => {
+router.post("/:id/payments", protect, requirePermission("payments.record", { amount: true }), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
         const parsed = L.parseEntryBody(req.body, { kind: "payment" });
@@ -780,7 +793,7 @@ router.post("/:id/payments", protect, async (req, res) => {
 });
 
 // Record money given back (normally after a cancellation).
-router.post("/:id/refunds", protect, async (req, res) => {
+router.post("/:id/refunds", protect, requirePermission("payments.refund", { amount: true }), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
         const parsed = L.parseEntryBody(req.body, { kind: "refund" });
@@ -810,7 +823,7 @@ router.post("/:id/refunds", protect, async (req, res) => {
 });
 
 // Payment history of one booking, with a check that the totals match the lines.
-router.get("/:id/payments", protect, async (req, res) => {
+router.get("/:id/payments", protect, requirePermission("payments.view"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
         const booking = await Booking.findById(req.params.id).select("+payments");
@@ -834,7 +847,7 @@ router.get("/:id/payments", protect, async (req, res) => {
 
 // An older booking has no payment record; what it shows as "paid" was only a guess. An admin who knows the money really
 // arrived can accept that amount once. It is added to the ledger as a "legacy-import" line.
-router.post("/:id/payments/accept-legacy", protect, async (req, res) => {
+router.post("/:id/payments/accept-legacy", protect, requirePermission("payments.acceptLegacy"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Booking not found." });
         const booking = await Booking.findById(req.params.id);
@@ -915,7 +928,7 @@ router.post("/:id/split-payments", splitClaimLimiter, async (req, res) => {
 // Admin confirms they have received a teammate's share. For a booking with a payment record this records that
 // teammate's share (what is still unpaid of it) as a payment; the optional body {method, reference, amount, requestId}
 // refines it. Older bookings (no payment record) keep the old behaviour: the teammate is only ticked as paid.
-router.put("/:id/split/:phone/paid", protect, async (req, res) => {
+router.put("/:id/split/:phone/paid", protect, requirePermission("payments.record"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Booking not found." });
@@ -971,7 +984,7 @@ router.put("/:id/split/:phone/paid", protect, async (req, res) => {
 });
 
 // Whether booking is switched on, and why not (the start-up check of the unique slot index). Admin only.
-router.get("/safety-status", protect, (req, res) => {
+router.get("/safety-status", protect, requirePermission("system.view"), (req, res) => {
     const guard = req.app.get("bookingGuard");
     res.json(guard ? guard.status() : { ready: true, state: "no-guard", message: "No start-up check is configured." });
 });
@@ -980,7 +993,7 @@ router.get("/safety-status", protect, (req, res) => {
 // ==========================================
 // GET SINGLE BOOKING - ADMIN ONLY
 // ==========================================
-router.get("/:id", protect, async (req, res) => {
+router.get("/:id", protect, requirePermission("bookings.view"), async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id)
             .populate("user")
@@ -1006,7 +1019,7 @@ router.get("/:id", protect, async (req, res) => {
 // ==========================================
 // CANCEL BOOKING - ADMIN ONLY
 // ==========================================
-router.put("/:id/cancel", protect, async (req, res) => {
+router.put("/:id/cancel", protect, requirePermission("bookings.cancel", { scope: { unless: "bookings.cancelAny", check: staffSameDayOnly } }), async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
 
@@ -1041,7 +1054,7 @@ router.put("/:id/cancel", protect, async (req, res) => {
 // ==========================================
 // CONFIRM A PENDING BOOKING - ADMIN ONLY
 // ==========================================
-router.put("/:id/confirm", protect, async (req, res) => {
+router.put("/:id/confirm", protect, requirePermission("bookings.confirm"), async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
         if (!booking) {

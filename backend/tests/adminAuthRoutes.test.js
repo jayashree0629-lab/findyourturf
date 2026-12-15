@@ -93,7 +93,7 @@ test("an old-style admin (no active / tokenVersion fields) signs in; the reply h
     const r = await login("old@example.com");
     assert.equal(r.status, 200);
     assert.deepEqual(Object.keys(r.body), ["success", "message", "token", "admin"]);
-    assert.deepEqual(r.body.admin, { id: a._id, name: "Person", email: "old@example.com" });
+    assert.deepEqual(r.body.admin, { id: a._id, name: "Person", email: "old@example.com", role: "owner" });
     const claims = jwt.verify(r.body.token, process.env.JWT_SECRET);
     assert.equal(claims.adminId, a._id);
     assert.equal(claims.exp - claims.iat, 24 * 60 * 60);

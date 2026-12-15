@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const ZoneEnquiry = require("../models/ZoneEnquiry");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, cleanText, cleanMultiline } = require("../utils/phone");
 const { createUniqueCoupon } = require("../utils/coupons");
 const { safeMessage } = require("../utils/httpErrors");
@@ -124,7 +125,7 @@ router.get("/enquiries/mine", async (req, res) => {
 // ==========================================
 // ADMIN
 // ==========================================
-router.get("/enquiries", protect, async (req, res) => {
+router.get("/enquiries", protect, requirePermission("enquiries.view"), async (req, res) => {
     try {
         const filter = {};
         if (ZONES.includes(req.query.zone)) filter.zone = req.query.zone;
@@ -137,7 +138,7 @@ router.get("/enquiries", protect, async (req, res) => {
 });
 
 // The ID card photo, fetched only when an admin opens it.
-router.get("/enquiries/:id/id-proof", protect, async (req, res) => {
+router.get("/enquiries/:id/id-proof", protect, requirePermission("enquiries.idProof", { audit: true }), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Request not found." });
@@ -150,7 +151,7 @@ router.get("/enquiries/:id/id-proof", protect, async (req, res) => {
     }
 });
 
-router.put("/enquiries/:id", protect, async (req, res) => {
+router.put("/enquiries/:id", protect, requirePermission("enquiries.manage"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Request not found." });
@@ -173,7 +174,7 @@ router.put("/enquiries/:id", protect, async (req, res) => {
 });
 
 // Approve + issue a personal coupon for the requester in one step.
-router.post("/enquiries/:id/approve", protect, async (req, res) => {
+router.post("/enquiries/:id/approve", protect, requirePermission("enquiries.manage"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Request not found." });
@@ -217,7 +218,7 @@ router.post("/enquiries/:id/approve", protect, async (req, res) => {
     }
 });
 
-router.delete("/enquiries/:id", protect, async (req, res) => {
+router.delete("/enquiries/:id", protect, requirePermission("enquiries.delete"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Request not found." });

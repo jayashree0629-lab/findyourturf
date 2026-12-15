@@ -2,6 +2,7 @@ const express = require("express");
 const AddonService = require("../models/AddonService");
 const AddonBooking = require("../models/AddonBooking");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { checkAvailability } = require("../utils/addonPricing");
 const { safeMessage } = require("../utils/httpErrors");
 
@@ -146,7 +147,7 @@ router.get("/availability-batch", async (req, res) => {
 // ==========================================
 // ADMIN: list all (incl. inactive)
 // ==========================================
-router.get("/all", protect, async (req, res) => {
+router.get("/all", protect, requirePermission("addons.view"), async (req, res) => {
     try {
         const services = await AddonService.find().sort({ type: 1, createdAt: -1 });
         res.json(services);
@@ -159,7 +160,7 @@ router.get("/all", protect, async (req, res) => {
 // ==========================================
 // ADMIN: list add-on bookings
 // ==========================================
-router.get("/bookings", protect, async (req, res) => {
+router.get("/bookings", protect, requirePermission("addons.view"), async (req, res) => {
     try {
         const bookings = await AddonBooking.find()
             .populate("turf", "name location")
@@ -176,7 +177,7 @@ router.get("/bookings", protect, async (req, res) => {
 // ==========================================
 // ADMIN: create
 // ==========================================
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, requirePermission("addons.manage"), async (req, res) => {
     try {
         const fields = readFields(req.body);
         if (!fields.type || !fields.name || fields.price == null) {
@@ -204,7 +205,7 @@ router.post("/", protect, async (req, res) => {
 // ==========================================
 // ADMIN: update
 // ==========================================
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, requirePermission("addons.manage"), async (req, res) => {
     try {
         const fields = readFields(req.body);
         const service = await AddonService.findByIdAndUpdate(req.params.id, fields, {
@@ -224,7 +225,7 @@ router.put("/:id", protect, async (req, res) => {
 // ==========================================
 // ADMIN: delete (refuses if it has live bookings unless ?force=1)
 // ==========================================
-router.delete("/:id", protect, async (req, res) => {
+router.delete("/:id", protect, requirePermission("addons.manage"), async (req, res) => {
     try {
         const service = await AddonService.findById(req.params.id);
         if (!service) return res.status(404).json({ message: "Add-on not found" });

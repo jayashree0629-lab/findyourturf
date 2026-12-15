@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const ChatMessage = require("../models/ChatMessage");
 const PlayerRequest = require("../models/PlayerRequest");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, hashPhone, cleanText, cleanMultiline } = require("../utils/phone");
 
 const router = express.Router();
@@ -167,7 +168,7 @@ router.post("/:room/messages", async (req, res) => {
 // ==========================================
 // ADMIN MODERATION
 // ==========================================
-router.get("/admin-messages", protect, async (req, res) => {
+router.get("/admin-messages", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         const filter = {};
         if (req.query.room) filter.room = String(req.query.room);
@@ -185,7 +186,7 @@ router.get("/admin-messages", protect, async (req, res) => {
     }
 });
 
-router.delete("/admin-messages/:id", protect, async (req, res) => {
+router.delete("/admin-messages/:id", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Message not found." });

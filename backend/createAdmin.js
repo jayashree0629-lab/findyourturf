@@ -57,7 +57,7 @@ async function createAdmin(env = process.env, log = console) {
       return 0;
     }
 
-    await Admin.create({ name: "Super Admin", email, password: await bcrypt.hash(password, 12) });
+    await Admin.create({ name: "Super Admin", email, password: await bcrypt.hash(password, 12), role: "owner" });
     log.log(`Created admin ${email}.`);
     return 0;
   } catch (error) {

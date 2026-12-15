@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Tournament = require("../models/Tournament");
 const Event = require("../models/Event");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
@@ -174,7 +175,7 @@ router.get("/:eventId", async (req, res) => {
   }
 });
 
-router.post("/:eventId", protect, async (req, res) => {
+router.post("/:eventId", protect, requirePermission("tournaments.manage"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;
@@ -265,7 +266,7 @@ router.post("/:eventId", protect, async (req, res) => {
   }
 });
 
-router.put("/:eventId/team", protect, async (req, res) => {
+router.put("/:eventId/team", protect, requirePermission("tournaments.manage"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;
@@ -327,7 +328,7 @@ router.put("/:eventId/team", protect, async (req, res) => {
   }
 });
 
-router.delete("/:eventId/team/:teamName", protect, async (req, res) => {
+router.delete("/:eventId/team/:teamName", protect, requirePermission("tournaments.manage"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;
@@ -371,7 +372,7 @@ router.delete("/:eventId/team/:teamName", protect, async (req, res) => {
   }
 });
 
-router.post("/:eventId/match", protect, async (req, res) => {
+router.post("/:eventId/match", protect, requirePermission("tournaments.manage"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;
@@ -448,7 +449,7 @@ router.post("/:eventId/match", protect, async (req, res) => {
   }
 });
 
-router.put("/:eventId/match/:matchId/score", protect, async (req, res) => {
+router.put("/:eventId/match/:matchId/score", protect, requirePermission("tournaments.score"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;
@@ -514,7 +515,7 @@ router.put("/:eventId/match/:matchId/score", protect, async (req, res) => {
   }
 });
 
-router.put("/:eventId/match/:matchId/winner", protect, async (req, res) => {
+router.put("/:eventId/match/:matchId/winner", protect, requirePermission("tournaments.score"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;
@@ -578,7 +579,7 @@ router.put("/:eventId/match/:matchId/winner", protect, async (req, res) => {
   }
 });
 
-router.put("/:eventId/match/:matchId", protect, async (req, res) => {
+router.put("/:eventId/match/:matchId", protect, requirePermission("tournaments.manage"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;
@@ -663,7 +664,7 @@ router.put("/:eventId/match/:matchId", protect, async (req, res) => {
   }
 });
 
-router.delete("/:eventId/match/:matchId", protect, async (req, res) => {
+router.delete("/:eventId/match/:matchId", protect, requirePermission("tournaments.manage"), async (req, res) => {
   try {
     const found = await findEventTournament(req.params.eventId, res);
     if (!found) return;

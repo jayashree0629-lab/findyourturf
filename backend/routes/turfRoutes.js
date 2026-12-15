@@ -2,6 +2,7 @@ const express = require("express");
 const Turf = require("../models/Turf");
 const Booking = require("../models/Booking");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { getWeather } = require("../utils/weather");
 const { safeMessage } = require("../utils/httpErrors");
 
@@ -125,7 +126,7 @@ router.get("/:id/weather", async (req, res) => {
 // ==========================================
 // CREATE TURF - ADMIN ONLY
 // ==========================================
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, requirePermission("turfs.manage"), async (req, res) => {
     try {
         const fields = readTurfFields(req.body);
 
@@ -194,7 +195,7 @@ router.get("/:id", async (req, res) => {
 // ==========================================
 // UPDATE TURF - ADMIN ONLY
 // ==========================================
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, requirePermission("turfs.manage"), async (req, res) => {
     try {
         const fields = readTurfFields(req.body);
 
@@ -233,7 +234,7 @@ router.put("/:id", protect, async (req, res) => {
 // DELETE TURF - ADMIN ONLY
 // Refuses if the turf still has non-cancelled bookings.
 // ==========================================
-router.delete("/:id", protect, async (req, res) => {
+router.delete("/:id", protect, requirePermission("turfs.delete"), async (req, res) => {
     try {
         const turf = await Turf.findById(req.params.id);
         if (!turf) {
