@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { MapPin, Star, Heart, Clock, ArrowRight, Sun, Warehouse, Zap, Phone } from "lucide-react";
 import { getTurfImage } from "../utils/sportsImages";
 import { generateSlots } from "../services/slots";
+import { toLocalISODate } from "../utils/localDate";
 import { TurfCardSkeleton } from "./SkeletonLoader";
 
 const SPORT_EMOJI = {
@@ -32,7 +33,7 @@ export default function TurfCard({ turf, index = 0, showSlots = true }) {
   const hoursKnown = Boolean(turf.openingTime || turf.closingTime);
   const roofKnown = turf.roofType && turf.roofType !== "Not verified";
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = toLocalISODate();
   const slots = generateSlots(turf, { date: today }).filter((s) => !s.isPast);
 
   const goToDetails = () => navigate(`/turfs/${turf._id}`);

@@ -521,8 +521,8 @@ export default function Checkout() {
               <h1 className="fyt-success-title">{isSplitPending ? "Your slot is on hold" : "Get Ready to Play!"}</h1>
               <p className="fyt-success-subtitle">
                 {isSplitPending
-                  ? <>You paid your share. We’ll confirm <strong>{turf.name}</strong> automatically after every teammate pays.</>
-                  : <>Your slot at <strong>{turf.name}</strong> is locked in. Confirmation sent to{" "}
+                  ? <>Your slot at <strong>{turf.name}</strong> is on hold. A share counts as paid only when the venue receives and records it; we’ll confirm the booking once every share is recorded.</>
+                  : <>Your slot at <strong>{turf.name}</strong> is locked in. Find it under My Bookings with{" "}
                     <strong>+91 {profile?.phone}</strong>.</>}
               </p>
 
@@ -560,7 +560,7 @@ export default function Checkout() {
                     <strong className="fyt-receipt-val">{confirmed.players}</strong>
                   </div>
                   <div className="fyt-receipt-item">
-                    <span className="fyt-receipt-label">Total Paid</span>
+                    <span className="fyt-receipt-label">Total amount</span>
                     <strong className="fyt-receipt-val" style={{ color: "var(--primary)" }}>
                       ₹{confirmed.total}
                     </strong>
@@ -581,7 +581,7 @@ export default function Checkout() {
                       <div className="fyt-split-status-title"><Clock size={17} /> Waiting for team payments</div>
                       <p>Payment links were created for your teammates. The turf remains on hold until all shares are paid.</p>
                       <div className="fyt-split-status-list">
-                        <div><span className="fyt-status-dot paid" /> You · ₹{confirmed.perPerson} paid</div>
+                        <div><span className="fyt-status-dot" /> You · ₹{confirmed.perPerson} share, pay at the venue</div>
                         {(confirmed.splitMembers || []).map((member) => (
                           <div key={member.phone}><span className="fyt-status-dot" /> {member.name || member.phone} · ₹{confirmed.perPerson} pending</div>
                         ))}
@@ -604,7 +604,7 @@ export default function Checkout() {
                 <div className="fyt-receipt-status-banner">
                   <span className="fyt-confirmed-dot" />
                   <span>
-                    Status: <strong>{isSplitPending ? "Your share paid · Team payment pending" : `Confirmed &amp; Paid (${paymentMethod})`}</strong>
+                    Status: <strong>{isSplitPending ? "Slot on hold · Payments not yet received" : "Booking confirmed · Payment due at the venue"}</strong>
                   </span>
                 </div>
               </div>
@@ -1071,11 +1071,11 @@ export default function Checkout() {
 
                 {!payMode ? (
                   <button className="fyt-btn-pay" onClick={startPayment} disabled={loading} style={{ marginTop: 14 }}>
-                    {loading ? "Checking availability…" : `Proceed to Payment · ₹${price.total}`}
+                    {loading ? "Checking availability…" : `Continue · ₹${price.total}`}
                   </button>
                 ) : (
                   <div style={{ marginTop: 14 }}>
-                    <span className="fyt-bp-label" style={{ marginBottom: 8, display: "block" }}>Choose payment method</span>
+                    <span className="fyt-bp-label" style={{ marginBottom: 8, display: "block" }}>Preferred payment method (paid at the venue)</span>
                     <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
                       {PAYMENT_METHODS.map(({ id, label, Icon, hint }) => (
                         <button
@@ -1181,8 +1181,9 @@ export default function Checkout() {
                     )}
 
                     <button className="fyt-btn-pay" onClick={handlePay} disabled={loading} style={{ marginTop: 6 }}>
-                      {loading ? "Processing payment…" : `Pay ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total} & Confirm`}
+                      {loading ? "Confirming booking…" : `Confirm booking · ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}`}
                     </button>
+                    <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", margin: "8px 0 0", textAlign: "center" }}>No money is taken online. Pay at the venue; your payment shows as received once the venue records it.</p>
                     <button className="fyt-btn-secondary" onClick={() => setPayMode(false)} disabled={loading} style={{ width: "100%", marginTop: 8 }}>
                       Back to review
                     </button>
@@ -1190,7 +1191,7 @@ export default function Checkout() {
                 )}
 
                 <div className="fyt-checkout-guarantees">
-                  <div className="fyt-cg-item"><ShieldCheck size={16} /> <span>Slot &amp; add-ons held on payment · No double booking</span></div>
+                  <div className="fyt-cg-item"><ShieldCheck size={16} /> <span>Slot &amp; add-ons held once you confirm · No double booking</span></div>
                   <div className="fyt-cg-item"><Check size={16} /> <span>Cancel online up to 2 hrs before play</span></div>
                 </div>
               </div>
@@ -1210,7 +1211,7 @@ export default function Checkout() {
           </span>
         </div>
         <button className="fyt-smb-btn" onClick={payMode ? handlePay : startPayment} disabled={loading}>
-          {loading ? "…" : payMode ? `Pay ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}` : "Proceed to Payment"}
+          {loading ? "…" : payMode ? `Confirm ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}` : "Continue"}
         </button>
       </div>
     </div>

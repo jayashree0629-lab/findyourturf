@@ -1,0 +1,13 @@
+.fyt-reg-backdrop { position: fixed; inset: 0; background: rgba(18, 37, 28, .55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+.fyt-reg-dialog { position: relative; background: var(--surface, #fff); color: var(--ink, #12251C); border-radius: var(--radius-card, 14px); box-shadow: var(--shadow); width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; padding: 22px 20px; }
+.fyt-reg-dialog h2 { margin: 0 28px 2px 0; font-size: 1.25rem; }
+.fyt-reg-sub { margin: 0 0 14px; color: var(--muted, #55625A); }
+.fyt-reg-close { position: absolute; top: 10px; right: 12px; border: 0; background: transparent; font-size: 1.6rem; line-height: 1; cursor: pointer; color: var(--muted, #55625A); }
+.fyt-reg-dialog form { display: grid; gap: 10px; }
+.fyt-reg-dialog label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted, #55625A); }
+.fyt-reg-dialog input { border: 1px solid var(--line, #DDE0D3); border-radius: var(--radius-input, 10px); padding: 10px 12px; font: inherit; color: var(--ink, #12251C); background: var(--bg-input, #fff); }
+.fyt-reg-dialog input:focus { outline: 2px solid var(--primary-glow, rgba(20, 57, 42, .14)); border-color: var(--primary, #14392A); }
+.fyt-reg-error { color: var(--accent-rose, #A4433B); background: var(--accent-rose-light, #F8E9E6); border-radius: 8px; padding: 8px 10px; margin: 0; font-size: .9rem; }
+.fyt-reg-note { color: var(--muted, #55625A); font-size: .8rem; margin: 8px 0 0; }
+.fyt-reg-status { display: grid; gap: 2px; background: var(--primary-light, #EDF3DD); border: 1px solid var(--primary-border, #C8D2BE); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: .9rem; }
+.fyt-reg-status-waitlisted { background: var(--sand, #EBEEE6); }

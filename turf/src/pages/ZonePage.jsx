@@ -4,6 +4,7 @@ import { GraduationCap, Building2, BadgePercent, CalendarClock, Users, Trophy, C
 import PageShell from "../components/PageShell";
 import { useIdentity, useToast } from "../components/AppProviders";
 import { submitZoneEnquiry, getMyZoneEnquiries } from "../services/api";
+import { toLocalISODate } from "../utils/localDate";
 
 const ZONES = {
   student: {
@@ -240,7 +241,7 @@ export default function ZonePage() {
                 </div>
                 <div className="fyt-x-field">
                   <label htmlFor="z-date">Preferred date</label>
-                  <input id="z-date" className="fyt-x-input" type="date" min={new Date().toISOString().slice(0, 10)} value={form.preferredDate} onChange={set("preferredDate")} />
+                  <input id="z-date" className="fyt-x-input" type="date" min={toLocalISODate()} value={form.preferredDate} onChange={set("preferredDate")} />
                 </div>
               </div>
               {zoneParam === "student" && (

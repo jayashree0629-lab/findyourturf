@@ -28,6 +28,7 @@ import { socket } from "../services/socket";
 import Navbar from "../components/Navbar";
 import BottomNav from "../components/BottomNav";
 import BookMyShowSlotPicker from "../components/BookMyShowSlotPicker";
+import { toLocalISODate } from "../utils/localDate";
 import { DetailsSkeleton } from "../components/SkeletonLoader";
 
 function buildDateChips(count = 7) {
@@ -40,7 +41,7 @@ function buildDateChips(count = 7) {
       day: i === 0 ? "TODAY" : i === 1 ? "TOMORROW" : d.toLocaleDateString("en-IN", { weekday: "short" }).toUpperCase(),
       num: d.getDate().toString().padStart(2, "0"),
       month: d.toLocaleDateString("en-IN", { month: "short" }),
-      fullDate: d.toISOString().split("T")[0],
+      fullDate: toLocalISODate(d),
     });
   }
   return chips;
