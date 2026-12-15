@@ -39,6 +39,21 @@ function isSlotTaken(err) {
     );
 }
 
+// Creates a booking. If the database refuses because the slot key is held by a booking that is already CANCELLED
+// (a booking cancelled by something that did not release the key: an older server version, or a manual edit),
+// the stale key is cleared and the create is tried once more. A key held by a live booking is never touched.
+async function createWithSlot(fields) {
+    try {
+        return await Booking.create(fields);
+    } catch (err) {
+        if (!isSlotTaken(err) || !fields.slotKey) throw err;
+        const holder = await Booking.findOne({ slotKey: fields.slotKey }).select("status");
+        if (!holder || holder.status !== "Cancelled") throw err;
+        await Booking.updateOne({ _id: holder._id, status: "Cancelled" }, { $unset: { slotKey: 1 } });
+        return await Booking.create(fields);
+    }
+}
+
 // Players can cancel themselves up to this many hours before the slot starts.
 const SELF_CANCEL_WINDOW_HOURS = 2;
 
@@ -470,7 +485,7 @@ router.post("/", async (req, res) => {
 
         let booking;
         try {
-        booking = await Booking.create({
+        booking = await createWithSlot({
             user: linkedUserId,
             turf,
             bookingDate: day,

@@ -17,6 +17,7 @@ const crypto = require("node:crypto");
 const BASE = process.env.FYT_BASE_URL;
 const TURFS = JSON.parse(process.env.FYT_TURFS || "{}");
 const LEGACY = process.env.FYT_LEGACY ? JSON.parse(process.env.FYT_LEGACY) : null;
+const STALE = process.env.FYT_STALE ? JSON.parse(process.env.FYT_STALE) : null; // { day, startTime }: a CANCELLED booking that still holds its slot key
 if (!BASE || !TURFS.A) { console.error("Set FYT_BASE_URL and FYT_TURFS."); process.exit(2); }
 
 const results = [];
@@ -171,6 +172,13 @@ const count = (rs, code) => rs.filter((r) => r.status === code).length;
         check("11c the older booking can still be cancelled with the phone number alone", del.status === 200, del.status + del.text.slice(0, 100));
         const after = await book({ bookingDate: LEGACY.day, startTime: LEGACY.startTime || "6:00 PM", turf: LEGACY.turf || A });
         check("11d once cancelled, its slot can be booked", after.status === 201, String(after.status));
+    }
+
+    // 12. A cancelled booking that still holds its slot key (cancelled by something that did not release it)
+    if (STALE) {
+        const s1 = await book({ bookingDate: STALE.day, startTime: STALE.startTime });
+        const s2 = await book({ bookingDate: STALE.day, startTime: STALE.startTime }, { track: false });
+        check("12 a stale key held by a cancelled booking does not block the slot; the new booking is protected", s1.status === 201 && s2.status === 409, [s1.status, s2.status].join());
     }
 
     // Clean-up: cancel everything this run created (nothing is deleted)

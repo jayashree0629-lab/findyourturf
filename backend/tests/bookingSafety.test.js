@@ -182,6 +182,15 @@ Booking.create = async (fields) => {
     rows.set(String(stored._id), stored);
     return asDoc(stored);
 };
+Booking.findOne = (filter) => {
+    const q = { select() { return q; }, then(resolve, reject) { const r = [...rows.values()].find((x) => matches(x, filter)); return Promise.resolve(r ? { ...r } : null).then(resolve, reject); } };
+    return q;
+};
+Booking.updateOne = async (filter, update) => {
+    const r = [...rows.values()].find((x) => matches(x, filter));
+    if (r && update.$unset) for (const k of Object.keys(update.$unset)) delete r[k];
+    return { modifiedCount: r ? 1 : 0 };
+};
 Booking.deleteOne = async ({ _id }) => { rows.delete(String(_id)); return { deletedCount: 1 }; };
 AddonBooking.find = () => ({ lean: async () => [], select: async () => [] });
 AddonBooking.updateMany = async () => ({ modifiedCount: 0 });
@@ -512,6 +521,23 @@ test("availability answers agree with the booking rules", async () => {
     assert.equal((await call("GET", withTime)).json.available, false, "time of day and 24-hour form do not dodge it");
     assert.equal((await call("GET", `/api/bookings/availability?turf=${TURF_ID}&bookingDate=bad&startTime=6&endTime=7`)).status, 400);
     assert.equal((await call("GET", `/api/bookings/availability?turf=${TURF_ID}&bookingDate=${day(5)}`)).status, 400, "existing 'required' rule kept");
+});
+
+test("a cancelled booking that still holds its slot key (cancelled by something else) does not block the slot", async () => {
+    const staleId = newId();
+    rows.set(staleId, { _id: staleId, turf: TURF_ID, bookingDate: new Date(`${day(5)}T00:00:00.000Z`), startTime: "6:00 PM", endTime: "7:00 PM", status: "Cancelled", slotKey: `${TURF_ID}|${day(5)}|1080`, contactPhone: "9000000077" });
+    const r = await book();
+    assert.equal(r.status, 201, "the stale key is cleared and the slot is booked");
+    assert.equal("slotKey" in rows.get(staleId), false);
+    assert.equal(active().length, 1);
+    assert.equal((await book()).status, 409, "and the new booking is protected");
+});
+
+test("a LIVE booking's slot key is never cleared, even under 12 simultaneous requests", async () => {
+    const results = await Promise.all(Array.from({ length: 12 }, () => book()));
+    assert.equal(results.filter((r) => r.status === 201).length, 1);
+    assert.equal(active().length, 1);
+    assert.equal([...rows.values()].filter((r) => typeof r.slotKey === "string").length, 1);
 });
 
 test("a failed attempt (conflict) leaves no booking, no slot key and no stray rows", async () => {
