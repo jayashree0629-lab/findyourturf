@@ -32,7 +32,9 @@ import {
   getBookingQuote,
   validateCoupon,
   getMyCoupons,
+  getPaymentConfig,
 } from "../services/api";
+import { payOnline, checkOnlinePayment } from "../services/razorpayCheckout";
 import { getProfile, saveProfile, addLocalBooking } from "../services/profile";
 import { getTurfImage } from "../utils/sportsImages";
 import Navbar from "../components/Navbar";
@@ -42,6 +44,8 @@ const PAYMENT_METHODS = [
   { id: "Card", label: "Card", Icon: CreditCard, hint: "Credit / Debit" },
   { id: "Venue", label: "Pay at Venue", Icon: Wallet, hint: "Cash on arrival" },
 ];
+// Shown only when the server says online payment is switched on (Razorpay test mode).
+const ONLINE_METHOD = { id: "Online", label: "Pay online now", Icon: ShieldCheck, hint: "UPI / Card / Netbanking via Razorpay (test mode)" };
 
 const ADDON_META = {
   photography: { icon: Camera, title: "Photography", emoji: "📸" },
@@ -180,6 +184,10 @@ export default function Checkout() {
   const [equipmentNames, setEquipmentNames] = useState([]);
   const [payMode, setPayMode] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("UPI");
+  const [onlineEnabled, setOnlineEnabled] = useState(false);
+  // A booking made for online payment that is not paid yet (window closed, card failed, slow bank): { booking, orderId, state, message }
+  const [held, setHeld] = useState(null);
+  const [tick, setTick] = useState(() => Date.now());
   const [upiId, setUpiId] = useState("");
   const [paymentPlan, setPaymentPlan] = useState("full");
   const [splitMembers, setSplitMembers] = useState([]);
@@ -200,6 +208,24 @@ export default function Checkout() {
 
   const dateStr = state?.date;
   const slotStr = state?.slot;
+
+  useEffect(() => {
+    let active = true;
+    getPaymentConfig()
+      .then((cfg) => {
+        if (!active || !cfg || !cfg.enabled) return;
+        setOnlineEnabled(true);
+        setPaymentMethod("Online");
+      })
+      .catch(() => {}); // no answer = keep the pay-at-venue choices
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!held) return undefined;
+    const timer = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [held]);
 
   useEffect(() => {
     if (!turf) return;
@@ -419,8 +445,14 @@ export default function Checkout() {
     setLoading(true);
     setError("");
     try {
-      await new Promise((r) => setTimeout(r, 1400)); // simulated gateway
+      const online = paymentMethod === "Online" && onlineEnabled;
+      if (!online) await new Promise((r) => setTimeout(r, 1400)); // venue payment: nothing is charged here
 
+      let booking;
+      let finalStatus = isSplitEligible && paymentPlan === "split" ? "Pending" : "Confirmed";
+      if (online && held && held.booking && held.booking._id) {
+        booking = held.booking; // trying again for the booking we already made: no second booking, same slot
+      } else {
       const res = await createBooking({
         turf: turf._id,
         bookingDate: date,
@@ -435,10 +467,40 @@ export default function Checkout() {
         splitMembers: isSplitEligible && paymentPlan === "split" ? invitedMembers : [],
         couponCode: coupon ? coupon.code : undefined,
         contact: { name: profile.name, phone: profile.phone, email: profile.email },
-        status: isSplitEligible && paymentPlan === "split" ? "Pending" : "Confirmed",
+        status: online || (isSplitEligible && paymentPlan === "split") ? "Pending" : "Confirmed",
       });
+      booking = res.booking || {};
+      }
 
-      const booking = res.booking || {};
+      if (online) {
+        // Only the server decides that money arrived. Anything other than "paid" leaves the slot held and lets the player retry.
+        const result = await payOnline({ bookingId: booking._id, phone: profile.phone, turfName: turf.name });
+        if (result.state !== "paid") {
+          setHeld(result.state === "expired" || result.state === "unapplied" ? null : { booking, orderId: result.orderId || (held && held.orderId) || null, state: result.state, message: result.message || "" });
+          setError(result.message || "Payment was not completed.");
+          setPayMode(true);
+          return;
+        }
+        booking = result.booking || booking;
+        finalStatus = booking.status || finalStatus;
+        setHeld(null);
+      }
+      completeBooking(booking, finalStatus);
+    } catch (err) {
+      setError(
+        err.status === 409
+          ? err.message || "That slot / add-on was just taken. Please go back and adjust."
+          : err.message || "Payment could not be completed. Please try again."
+      );
+      setPayMode(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // After a payment that is confirmed (online: verified by the server) or a venue booking that is made.
+  const completeBooking = (booking, finalStatus) => {
+      const invitedMembers = splitMembers.filter((member) => member.phone.trim());
       addLocalBooking({
         bookingId: booking._id,
         turfId: turf._id,
@@ -454,7 +516,7 @@ export default function Checkout() {
         addonsAmount: booking.addonsAmount ?? price.addonsAmount,
         totalAmount: booking.totalAmount ?? price.total,
         addons: addonLines.map((l) => ({ name: l.name, quantity: l.quantity, lineTotal: l.lineTotal })),
-        status: isSplitEligible && paymentPlan === "split" ? "Pending" : "Confirmed",
+        status: finalStatus,
         bookedBy: profile.name,
         phone: profile.phone,
         paymentMethod,
@@ -469,18 +531,33 @@ export default function Checkout() {
         paymentPlan: isSplitEligible ? paymentPlan : "full",
         splitMembers: isSplitEligible && paymentPlan === "split" ? invitedMembers : [],
         splitPaymentStatus: isSplitEligible && paymentPlan === "split" ? "Pending" : "NotApplicable",
-        status: isSplitEligible && paymentPlan === "split" ? "Pending" : "Confirmed",
+        status: finalStatus,
+        paidOnline: paymentMethod === "Online" && onlineEnabled,
       });
       setSuccess(true);
-    } catch (err) {
-      setError(
-        err.status === 409
-          ? err.message || "That slot / add-on was just taken. Please go back and adjust."
-          : err.message || "Payment could not be completed. Please try again."
-      );
-      setPayMode(true);
-    } finally {
-      setLoading(false);
+  };
+
+  // "Check payment status": ask the server what Razorpay says about the last attempt (never pay twice blindly).
+  const recheckPayment = async () => {
+    if (!held || !held.orderId) return;
+    setLoading(true);
+    const res = await checkOnlinePayment({ orderId: held.orderId, phone: profile.phone });
+    setLoading(false);
+    if (res.state === "paid" && res.booking) {
+      setHeld(null);
+      setError("");
+      completeBooking(res.booking, res.booking.status || "Confirmed");
+    } else if (res.state === "expired") {
+      setHeld(null);
+      setError("The payment window ended and the slot was released. Please book again.");
+    } else if (res.state === "unapplied") {
+      setHeld(null);
+      setError("Your payment was received but could not be applied to the booking. The venue will refund it.");
+    } else if (res.state === "error") {
+      setError(res.message);
+    } else {
+      setError(res.state === "failed" ? "That payment failed. You can try again." : "Still waiting for the bank to confirm. Try again in a minute.");
+      setHeld({ ...held, state: res.state === "failed" ? "failed" : "pending" });
     }
   };
 
@@ -516,11 +593,13 @@ export default function Checkout() {
                 <CheckCircle2 size={48} />
               </div>
               <span className={`fyt-success-badge-pill ${isSplitPending ? "fyt-pending-badge" : ""}`}>
-                {isSplitPending ? <Clock size={14} /> : <Sparkles size={14} />} {isSplitPending ? "Payment Pending" : "Booking Confirmed"}
+                {isSplitPending ? <Clock size={14} /> : <Sparkles size={14} />} {isSplitPending ? (confirmed.paidOnline ? "Share Paid" : "Payment Pending") : "Booking Confirmed"}
               </span>
-              <h1 className="fyt-success-title">{isSplitPending ? "Your slot is on hold" : "Get Ready to Play!"}</h1>
+              <h1 className="fyt-success-title">{isSplitPending ? (confirmed.paidOnline ? "Your share is paid" : "Your slot is on hold") : "Get Ready to Play!"}</h1>
               <p className="fyt-success-subtitle">
-                {isSplitPending
+                {isSplitPending && confirmed.paidOnline
+                  ? <>Your ₹{confirmed.perPerson} share for <strong>{turf.name}</strong> was received online. We’ll confirm the booking once every share is paid.</>
+                  : isSplitPending
                   ? <>Your slot at <strong>{turf.name}</strong> is on hold. A share counts as paid only when the venue receives and records it; we’ll confirm the booking once every share is recorded.</>
                   : <>Your slot at <strong>{turf.name}</strong> is locked in. Find it under My Bookings with{" "}
                     <strong>+91 {profile?.phone}</strong>.</>}
@@ -604,7 +683,7 @@ export default function Checkout() {
                 <div className="fyt-receipt-status-banner">
                   <span className="fyt-confirmed-dot" />
                   <span>
-                    Status: <strong>{isSplitPending ? "Slot on hold · Payments not yet received" : "Booking confirmed · Payment due at the venue"}</strong>
+                    Status: <strong>{isSplitPending ? (confirmed.paidOnline ? "Your share is paid online · Waiting for the other shares" : "Slot on hold · Payments not yet received") : confirmed.paidOnline ? "Booking confirmed · Paid online and verified" : "Booking confirmed · Payment due at the venue"}</strong>
                   </span>
                 </div>
               </div>
@@ -1075,11 +1154,12 @@ export default function Checkout() {
                   </button>
                 ) : (
                   <div style={{ marginTop: 14 }}>
-                    <span className="fyt-bp-label" style={{ marginBottom: 8, display: "block" }}>Preferred payment method (paid at the venue)</span>
+                    <span className="fyt-bp-label" style={{ marginBottom: 8, display: "block" }}>{onlineEnabled ? "How would you like to pay?" : "Preferred payment method (paid at the venue)"}</span>
                     <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
-                      {PAYMENT_METHODS.map(({ id, label, Icon, hint }) => (
+                      {(onlineEnabled ? [ONLINE_METHOD, PAYMENT_METHODS[PAYMENT_METHODS.length - 1]] : PAYMENT_METHODS).map(({ id, label, Icon, hint }) => (
                         <button
                           key={id}
+                          disabled={loading || Boolean(held)}
                           onClick={() => setPaymentMethod(id)}
                           style={{
                             display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
@@ -1097,12 +1177,14 @@ export default function Checkout() {
                       ))}
                     </div>
 
-                    {paymentMethod === "UPI" && (
+                    {(paymentMethod === "UPI" || paymentMethod === "Online") && (
                       <>
+                        {paymentMethod === "UPI" && (
                         <div className="fyt-form-group">
                           <label>UPI ID (optional for this demo)</label>
                           <input type="text" className="fyt-input" placeholder="yourname@okhdfc" value={upiId} onChange={(e) => setUpiId(e.target.value)} />
                         </div>
+                        )}
 
                         {isSplitEligible && (
                           <div className="fyt-payment-plan-toggle" role="group" aria-label="Payment amount">
@@ -1181,10 +1263,26 @@ export default function Checkout() {
                     )}
 
                     <button className="fyt-btn-pay" onClick={handlePay} disabled={loading} style={{ marginTop: 6 }}>
-                      {loading ? "Confirming booking…" : `Confirm booking · ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}`}
+                      {loading ? (paymentMethod === "Online" ? "Waiting for payment…" : "Confirming booking…") : paymentMethod === "Online" ? `${held ? "Try payment again" : "Pay now"} · ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}` : `Confirm booking · ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}`}
                     </button>
-                    <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", margin: "8px 0 0", textAlign: "center" }}>No money is taken online. Pay at the venue; your payment shows as received once the venue records it.</p>
-                    <button className="fyt-btn-secondary" onClick={() => setPayMode(false)} disabled={loading} style={{ width: "100%", marginTop: 8 }}>
+                    {held && (
+                      <div role="status" style={{ margin: "10px 0 0", padding: "10px 12px", borderRadius: 10, border: "1.5px solid #f59e0b", background: "rgba(245,158,11,0.08)", fontSize: "0.85rem" }}>
+                        <strong style={{ display: "block" }}>
+                          {held.state === "pending" ? "Waiting for confirmation" : held.state === "failed" ? "Payment failed" : "Payment not completed"}
+                          {held.booking && held.booking.holdExpiresAt ? ` · slot held for ${(() => { const left = Math.max(0, Math.round((new Date(held.booking.holdExpiresAt).getTime() - tick) / 1000)); return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; })()}` : ""}
+                        </strong>
+                        <span>{held.message || "Your slot is held while you finish paying. If the time runs out the slot is released and nothing is charged."}</span>
+                        {held.state === "pending" && held.orderId && (
+                          <button className="fyt-btn-secondary" onClick={recheckPayment} disabled={loading} style={{ width: "100%", marginTop: 8 }}>Check payment status</button>
+                        )}
+                      </div>
+                    )}
+                    <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", margin: "8px 0 0", textAlign: "center" }}>
+                      {paymentMethod === "Online"
+                        ? "Secure payment by Razorpay (test mode: no real money). Your booking is confirmed only after the payment is verified."
+                        : "No money is taken online. Pay at the venue; your payment shows as received once the venue records it."}
+                    </p>
+                    <button className="fyt-btn-secondary" onClick={() => setPayMode(false)} disabled={loading || Boolean(held)} style={{ width: "100%", marginTop: 8 }}>
                       Back to review
                     </button>
                   </div>
@@ -1211,7 +1309,7 @@ export default function Checkout() {
           </span>
         </div>
         <button className="fyt-smb-btn" onClick={payMode ? handlePay : startPayment} disabled={loading}>
-          {loading ? "…" : payMode ? `Confirm ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}` : "Continue"}
+          {loading ? "…" : payMode ? `${paymentMethod === "Online" ? (held ? "Try again" : "Pay") : "Confirm"} ₹${isSplitEligible && paymentPlan === "split" ? splitAmount : price.total}` : "Continue"}
         </button>
       </div>
     </div>

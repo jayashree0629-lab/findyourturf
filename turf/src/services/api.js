@@ -171,6 +171,37 @@ export async function createBooking(bookingData) {
   return data;
 }
 
+// --- Online payment (Razorpay, test mode). The browser only ever gets the PUBLIC key id; amounts come from the server. ---
+export async function getPaymentConfig() {
+  return request("/api/payments/razorpay/config");
+}
+
+export async function createPaymentOrder({ bookingId, phone }) {
+  return request("/api/payments/razorpay/order", {
+    method: "POST",
+    headers: bookingHeaders(),
+    body: JSON.stringify({ bookingId, phone }),
+  });
+}
+
+export async function verifyOnlinePayment({ orderId, paymentId, signature, phone }) {
+  return request("/api/payments/razorpay/verify", {
+    method: "POST",
+    headers: bookingHeaders(),
+    body: JSON.stringify({ orderId, paymentId, signature, phone }),
+  });
+}
+
+export async function getOnlinePaymentStatus({ orderId, phone }) {
+  const p = new URLSearchParams({ orderId, phone: phone || "" });
+  return request(`/api/payments/razorpay/status?${p.toString()}`, { headers: bookingHeaders() });
+}
+
+export async function getBookingPayments({ bookingId, phone }) {
+  const p = new URLSearchParams({ phone: phone || "" });
+  return request(`/api/payments/razorpay/booking/${bookingId}/payments?${p.toString()}`, { headers: bookingHeaders() });
+}
+
 export async function markSplitPayment(bookingId, phone) {
   return request(`/api/bookings/${bookingId}/split-payments`, {
     method: "POST",
