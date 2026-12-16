@@ -28,12 +28,12 @@ const paymentEntrySchema = new mongoose.Schema(
     {
         kind: { type: String, enum: ["payment", "refund"], required: true },
         amount: { type: Number, required: true, min: 0.01 },
-        method: { type: String, enum: ["Cash", "UPI", "Card", "Other"], default: "Cash" },
+        method: { type: String, enum: ["Cash", "UPI", "Card", "Other", "Online"], default: "Cash" },
         payerPhone: { type: String, default: "", trim: true },
         payerName: { type: String, default: "", trim: true },
         reference: { type: String, default: "", trim: true },
         note: { type: String, default: "", trim: true },
-        source: { type: String, enum: ["admin", "legacy-import", "split-share"], default: "admin" },
+        source: { type: String, enum: ["admin", "legacy-import", "split-share", "razorpay"], default: "admin" },
         requestId: { type: String, default: "" },
         recordedBy: {
             adminId: { type: mongoose.Schema.Types.ObjectId, default: null },
@@ -140,6 +140,13 @@ const bookingSchema = new mongoose.Schema(
             enum: ["Pending", "Confirmed", "Cancelled"],
             required: true
         },
+
+        // Online (Razorpay) bookings wait as "Pending" for a short payment window (10 minutes by default). Until it ends
+        // the slot is held; if no money has arrived by then the booking is cancelled and the slot opens again.
+        // Pay-at-turf bookings never have one.
+        holdExpiresAt: { type: Date, default: undefined },
+        // Why a booking was cancelled by the system ("PaymentHoldExpired"); empty for ordinary cancellations.
+        cancelReason: { type: String, default: undefined },
 
         // Fingerprint (SHA-256) of the secret booking key of the browser that made this booking. Empty for
         // bookings made before booking keys existed ("legacy"). Never loaded by default and never sent to

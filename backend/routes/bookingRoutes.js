@@ -21,6 +21,9 @@ const { createRateLimiter } = require("../utils/rateLimit");
 const { readBookingKey, hashBookingKey, visibleTo, mayAct } = require("../utils/bookingKey");
 const V = require("../utils/bookingValidation");
 const alerts = require("../utils/adminAlerts");
+const PaymentOrder = require("../models/PaymentOrder");
+const OnlinePay = require("../utils/onlinePayments");
+const Razorpay = require("../utils/razorpay");
 
 const router = express.Router();
 
@@ -79,7 +82,11 @@ const SELF_CANCEL_WINDOW_HOURS = 2;
 async function applyCancellation(req, booking) {
     booking.status = "Cancelled";
     booking.slotKey = undefined; // frees the slot for the unique-slot index, so it can be booked again
+    booking.holdExpiresAt = undefined; // an unpaid online booking no longer waits for payment
     const saved = await booking.save();
+    // An open Razorpay order for a cancelled booking is closed on our side. If a payment still arrives for it, it is
+    // flagged "needs refund" instead of being counted (see utils/onlinePayments.js).
+    await PaymentOrder.updateMany({ booking: booking._id, status: "created" }, { $set: { status: "expired" } });
 
     // A cancelled booking that still holds recorded money needs a refund: tell the owners and managers (best effort).
     if (L.isLedger(saved) && L.netHeld(saved) > 0) alerts.raise("refund_due", { targets: { booking: String(saved._id) }, dedupe: String(saved._id) });
@@ -158,6 +165,7 @@ router.get("/booked-slots", async (req, res) => {
             return res.status(400).json({ message: "A valid turf and date (YYYY-MM-DD) are required." });
         }
 
+        await OnlinePay.expireHolds({ turf, day: V.dayRange(parsedDay.date), ctx: { emit: (e, p) => emit(req, e, p) } }).catch(() => {});
         const bookings = await Booking.find({
             turf,
             bookingDate: V.dayRange(parsedDay.date),
@@ -217,6 +225,7 @@ router.get("/availability", async (req, res) => {
         }
         const turfForSlot = await Turf.findById(turf).select("openingTime closingTime slotDurationMinutes");
         const duration = V.turfWindow(turfForSlot).duration;
+        await OnlinePay.expireHolds({ turf, day: V.dayRange(parsedDay.date), ctx: { emit: (e, p) => emit(req, e, p) } }).catch(() => {});
         const sameDay = await Booking.find({
             turf,
             bookingDate: V.dayRange(parsedDay.date),
@@ -332,6 +341,7 @@ router.get("/mine", bookingLookupLimiter, async (req, res) => {
                     ...b.toObject(),
                     addons: byBooking[String(b._id)] || [],
                     payment: paymentSummary(b),
+                    holdRemainingSeconds: b.status === "Pending" && b.holdExpiresAt ? OnlinePay.remainingSeconds(b) : undefined,
                     startsAt: start != null ? new Date(start).toISOString() : null,
                     isPast: start != null ? start < now : false,
                     canCancel:
@@ -393,6 +403,12 @@ router.post("/", requireBookingReady, async (req, res) => {
             });
         }
 
+        // Online (Razorpay) booking: allowed only while online payment is switched on (test mode keys, see utils/razorpay.js).
+        const online = String(paymentMethod || "") === "Online";
+        if (online && !Razorpay.getConfig().enabled) {
+            return res.status(400).json({ message: "Online payment is not available right now. Please choose pay at the turf.", code: "PAYMENTS_OFF" });
+        }
+
         // --- Slot rules: a real day, a real time on this turf's slot grid inside its opening hours, not in the
         // past, and the turf must be switched on. The day is stored as UTC midnight and the times in one canonical
         // form, so nothing sent by the caller can slip past the clash checks below.
@@ -434,6 +450,8 @@ router.post("/", requireBookingReady, async (req, res) => {
         // --- Double-booking guard, first line: any active booking that overlaps this slot on this day. This is
         // the friendly early answer. The database's unique slot index (see the create below) is what stops two
         // requests that arrive at the same instant.
+        // Release online bookings whose payment window has ended first, so their slot is free for this request.
+        await OnlinePay.expireHolds({ turf, day: V.dayRange(day), ctx: { emit: (e, p) => emit(req, e, p) } }).catch(() => {});
         const sameDay = await Booking.find({
             turf,
             bookingDate: V.dayRange(day),
@@ -531,11 +549,14 @@ router.post("/", requireBookingReady, async (req, res) => {
             contactName,
             contactPhone,
             contactEmail,
-            paymentMethod: paymentMethod || "UPI",
+            paymentMethod: online ? "Online" : paymentMethod || "UPI",
             paymentPlan: isSplit ? "split" : "full",
             splitMembers: normalizedSplitMembers,
             splitPaymentStatus: isSplit ? "Pending" : "NotApplicable",
-            status: isSplit || status === "Pending" ? "Pending" : "Confirmed",
+            // Pay-at-turf bookings are confirmed at once. An ONLINE booking waits as Pending, holding its slot for the
+            // payment window, and is confirmed only when Razorpay's verified payment covers the price.
+            status: online || isSplit || status === "Pending" ? "Pending" : "Confirmed",
+            ...(online ? { holdExpiresAt: OnlinePay.holdExpiry() } : {}),
             // Only the fingerprint of the caller's booking key is kept (empty when the caller sent none).
             bookingKeyHash: readBookingKey(req) ? hashBookingKey(readBookingKey(req)) : "",
             // Held until the booking is cancelled; the unique index refuses a second booking with the same key.
@@ -654,95 +675,7 @@ router.get("/", protect, requirePermission("bookings.view"), async (req, res) =>
 // inside that same operation. Two admins pressing the button at the same moment, or a double click, cannot overpay.
 // ==========================================
 
-const moneyExpr = {
-    held: { $subtract: [{ $ifNull: ["$receivedTotal", 0] }, { $ifNull: ["$refundedTotal", 0] }] }
-};
-
-// Appends one payment/refund line and changes the totals in a single atomic update.
-// Returns { ok:true, duplicate?:true } or { ok:false, status, message, code, maxAllowed? }.
-async function appendLedgerEntry(bookingId, entry, admin, extra = {}) {
-    const isPayment = entry.kind === "payment";
-    const filter = { _id: bookingId };
-    if (isPayment) {
-        filter.status = { $ne: "Cancelled" };
-        filter.$expr = { $lte: [{ $round: [{ $add: [moneyExpr.held, entry.amount] }, 2] }, { $round: ["$totalAmount", 2] }] };
-    } else {
-        filter.$expr = {
-            $lte: [{ $round: [{ $add: [{ $ifNull: ["$refundedTotal", 0] }, entry.amount] }, 2] }, { $round: [{ $ifNull: ["$receivedTotal", 0] }, 2] }]
-        };
-    }
-    if (entry.requestId) filter["payments.requestId"] = { $ne: entry.requestId };
-
-    const line = {
-        kind: entry.kind,
-        amount: entry.amount,
-        method: entry.method,
-        payerPhone: entry.payerPhone || "",
-        payerName: entry.payerName || "",
-        reference: entry.reference || "",
-        note: entry.note || "",
-        source: extra.source || "admin",
-        requestId: entry.requestId || "",
-        recordedBy: { adminId: admin && mongoose.Types.ObjectId.isValid(admin.adminId) ? admin.adminId : null, email: (admin && admin.email) || "" },
-        recordedAt: new Date()
-    };
-
-    const result = await Booking.updateOne(filter, {
-        $push: { payments: line },
-        $inc: { [isPayment ? "receivedTotal" : "refundedTotal"]: entry.amount },
-        $set: { paymentModel: "ledger" }
-    });
-    if (result.matchedCount === 1 || result.modifiedCount === 1) return { ok: true };
-
-    // Nothing changed: work out why, in the order a person would want to hear it.
-    const current = await Booking.findById(bookingId).select("+payments");
-    if (!current) return { ok: false, status: 404, message: "Booking not found.", code: "NOT_FOUND" };
-    if (entry.requestId && (current.payments || []).some((p) => p.requestId === entry.requestId)) return { ok: true, duplicate: true };
-    if (isPayment && current.status === "Cancelled") {
-        return { ok: false, status: 409, message: "This booking is cancelled, so a payment cannot be recorded. If money was received earlier, record a refund instead.", code: "BOOKING_CANCELLED" };
-    }
-    if (isPayment) {
-        const maxAllowed = Math.max(0, L.round2((Number(current.totalAmount) || 0) - L.netHeld(current)));
-        return { ok: false, status: 409, message: maxAllowed > 0 ? `That is more than the amount still to pay (₹${maxAllowed}).` : "This booking is already fully paid.", code: maxAllowed > 0 ? "OVERPAYMENT" : "ALREADY_PAID", maxAllowed };
-    }
-    const maxAllowed = Math.max(0, L.round2((Number(current.receivedTotal) || 0) - (Number(current.refundedTotal) || 0)));
-    return { ok: false, status: 409, message: maxAllowed > 0 ? `You can refund at most ₹${maxAllowed} for this booking.` : "There is no money left to refund for this booking.", code: "OVER_REFUND", maxAllowed };
-}
-
-const samePhone = (a, b) => (normalisePhone(a) || String(a || "").trim()) === (normalisePhone(b) || String(b || "").trim());
-
-// After a payment or refund on a split booking: tick/untick each teammate from what they have actually paid, and move
-// the booking to Confirmed once the whole price has been received. Every step is conditional, so repeating it is safe.
-async function syncSplitState(bookingId) {
-    const b = await Booking.findById(bookingId).select("+payments");
-    if (!b || b.paymentPlan !== "split") return b;
-    const total = L.round2(Number(b.totalAmount) || 0);
-    const held = L.netHeld(b);
-    const covered = held >= total;
-    const share = Number(b.perPersonAmount) || 0;
-    const paidBy = {};
-    (b.payments || []).forEach((p) => {
-        const key = normalisePhone(p.payerPhone) || p.payerPhone;
-        if (!key) return;
-        paidBy[key] = L.round2((paidBy[key] || 0) + (p.kind === "payment" ? p.amount : -p.amount));
-    });
-    for (const m of b.splitMembers) {
-        const should = covered || (share > 0 && (paidBy[normalisePhone(m.phone) || m.phone] || 0) >= share);
-        if (should === !!m.paid) continue;
-        await Booking.updateOne(
-            { _id: b._id },
-            { $set: { "splitMembers.$[m].paid": should, "splitMembers.$[m].paidAt": should ? new Date() : null } },
-            { arrayFilters: [{ "m.phone": m.phone, "m.paid": !should }] }
-        );
-    }
-    if (covered) {
-        await Booking.updateOne({ _id: b._id, status: "Pending" }, { $set: { status: "Confirmed" } });
-        await Booking.updateOne({ _id: b._id, splitPaymentStatus: { $ne: "Completed" } }, { $set: { splitPaymentStatus: "Completed" } });
-    } else {
-        await Booking.updateOne({ _id: b._id, splitPaymentStatus: "Completed" }, { $set: { splitPaymentStatus: "Pending" } });
-    }
-    return Booking.findById(bookingId);
-}
+const { moneyExpr, appendLedgerEntry, samePhone, syncSplitState } = require("../utils/ledgerOps");
 
 function publicEntry(p) {
     return {
@@ -1084,6 +1017,9 @@ router.put("/:id/confirm", protect, requirePermission("bookings.confirm"), async
         }
         if (booking.status === "Cancelled") {
             return res.status(400).json({ message: "A cancelled booking can't be confirmed." });
+        }
+        if (booking.paymentMethod === "Online" && L.netHeld(booking) < (Number(booking.totalAmount) || 0) && booking.paymentPlan !== "split") {
+            return res.status(409).json({ message: "An online booking is confirmed automatically once Razorpay confirms the payment. It cannot be confirmed by hand before that.", code: "AWAITING_PAYMENT" });
         }
         booking.status = "Confirmed";
         await booking.save();

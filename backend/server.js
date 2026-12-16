@@ -103,6 +103,10 @@ app.options(/.*/, cors(corsOptions));
 
 // Student ID-card photos are sent as compressed data URLs, so this one router
 // accepts a larger body. Must come before the global (small) JSON parser.
+// Razorpay webhook: its signature is over the EXACT bytes, so it gets the raw body (before the JSON parser below).
+const razorpayRoutes = require("./routes/razorpayRoutes");
+app.post("/api/payments/razorpay/webhook", express.raw({ type: "*/*", limit: "256kb" }), razorpayRoutes.webhookHandler);
+
 app.use("/api/zones", express.json({ limit: "1mb" }));
 app.use(express.json());
 
@@ -133,6 +137,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/admin/players", adminPlayerRoutes);
 app.use("/api/admin/registrations", adminRegistrationRoutes);
 app.use("/api/admin/payments", adminPaymentRoutes);
+app.use("/api/admin/online-payments", require("./routes/adminOnlinePaymentRoutes"));
+app.use("/api/payments/razorpay", razorpayRoutes);
 app.use("/api/admin/addon-orders", adminAddonOrderRoutes);
 app.use("/api/admin/reports", adminReportRoutes);
 app.use("/api/admin/exports", adminExportRoutes);
@@ -278,6 +284,16 @@ async function startServer() {
     });
     app.set("bookingGuard", bookingGuard);
     await bookingGuard.start();
+
+    // Online bookings that are still unpaid when their 10-minute window ends are released (see utils/onlinePayments.js).
+    const sweepEvery = Number(process.env.BOOKING_SWEEPER_SECONDS === undefined ? 60 : process.env.BOOKING_SWEEPER_SECONDS);
+    if (sweepEvery > 0 && process.env.NODE_ENV !== "test") {
+      const { expireHolds } = require("./utils/onlinePayments");
+      const timer = setInterval(() => {
+        expireHolds({ ctx: { emit: (e, p) => io.emit(e, p) } }).catch((e) => console.error("Hold sweep failed:", e && e.name));
+      }, sweepEvery * 1000);
+      timer.unref();
+    }
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log("----------------------------------");

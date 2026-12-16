@@ -40,7 +40,8 @@ const oid = (v) => new mongoose.Types.ObjectId(v);
 const escapeRegex = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const round2 = L.round2;
 const KINDS = ["payment", "refund"];
-const SOURCES = ["admin", "legacy-import", "split-share"];
+const SOURCES = ["admin", "legacy-import", "split-share", "razorpay"];
+const FILTER_METHODS = [...L.METHODS, "Online"]; // "Online" lines come from Razorpay; staff cannot type that method in by hand
 const MAX_LIMIT = 50;
 const MAX_QUERY = 60;
 const SCAN_CAP = 5000;          // most bookings looked at by the lists that are filtered in code
@@ -112,7 +113,7 @@ router.get("/", protect, requirePermission("payments.view", { audit: true }), as
         const pre = { paymentModel: "ledger" };
         const post = {};
         if (q.kind) { if (!KINDS.includes(q.kind)) return fail(res, 400, "kind must be payment or refund.", "INVALID_QUERY"); post["payments.kind"] = q.kind; }
-        if (q.method) { if (!L.METHODS.includes(q.method)) return fail(res, 400, `method must be one of: ${L.METHODS.join(", ")}.`, "INVALID_QUERY"); post["payments.method"] = q.method; }
+        if (q.method) { if (!FILTER_METHODS.includes(q.method)) return fail(res, 400, `method must be one of: ${FILTER_METHODS.join(", ")}.`, "INVALID_QUERY"); post["payments.method"] = q.method; }
         if (q.source) { if (!SOURCES.includes(q.source)) return fail(res, 400, `source must be one of: ${SOURCES.join(", ")}.`, "INVALID_QUERY"); post["payments.source"] = q.source; }
         if (q.turf) { if (!isId(q.turf)) return fail(res, 400, "Invalid turf id.", "INVALID_QUERY"); pre.turf = oid(q.turf); }
         if (q.booking) { if (!isId(q.booking)) return fail(res, 400, "Invalid booking id.", "INVALID_QUERY"); pre._id = oid(q.booking); }

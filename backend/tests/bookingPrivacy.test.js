@@ -150,6 +150,8 @@ Booking.findById = (id) => {
 };
 AddonBooking.find = () => ({ lean: async () => [] });
 AddonBooking.updateMany = async () => ({ modifiedCount: 0 });
+require("../models/PaymentOrder").updateMany = async () => ({ modifiedCount: 0 }); // the cancel path closes open Razorpay orders
+require("../utils/onlinePayments").expireHolds = async () => 0; // no real database here
 Turf.findById = async () => null; // no venue record: nobody to notify
 
 const addBooking = (extra) => {

@@ -303,6 +303,8 @@ Booking.create = async (fields) => { const d = new Booking(fields); const stored
 Booking.find = () => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, then(res, rej) { return Promise.resolve([...rows.values()].map(asDoc)).then(res, rej); } });
 AddonBooking.find = () => ({ lean: async () => [], select: async () => [] });
 AddonBooking.updateMany = async () => ({ modifiedCount: 0 });
+require("../models/PaymentOrder").updateMany = async () => ({ modifiedCount: 0 }); // the cancel path closes open Razorpay orders
+require("../utils/onlinePayments").expireHolds = async () => 0; // no real database here
 User.findOne = async () => null;
 User.findById = async () => null;
 const TURF_ID = "c".repeat(24);

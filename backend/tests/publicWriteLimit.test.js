@@ -8,7 +8,13 @@ const { publicWriteLimit, isPublicWrite, resetLimits } = require("../utils/publi
 const { walk } = require("./helpers/adminRouteWalker");
 
 // These public write routes have their own, tighter limiter inside their router (see authRoutes.js / bookingRoutes.js).
-const OWN_LIMIT = new Set(["POST /api/auth/login", "POST /api/bookings/:id/split-payments", "PUT /api/bookings/:id/cancel-mine"]);
+const OWN_LIMIT = new Set([
+    "POST /api/auth/login", "POST /api/bookings/:id/split-payments", "PUT /api/bookings/:id/cancel-mine",
+    "POST /api/payments/razorpay/order", "POST /api/payments/razorpay/verify", // own limiters (utils/rateLimit.js)
+    // test-mode controls of the fake gateway: they answer 404 unless FYT_TEST_MODE=1 and RAZORPAY_MOCK=1
+    "POST /api/payments/razorpay/_mock/pay", "POST /api/payments/razorpay/_mock/refund-outcome", "POST /api/payments/razorpay/_mock/settle-refund",
+    "POST /api/payments/razorpay/_mock/tamper", "POST /api/payments/razorpay/_mock/fail-next"
+]);
 
 test("every public route that writes data is covered by the public write limit (or has its own limiter)", () => {
     const missing = walk()

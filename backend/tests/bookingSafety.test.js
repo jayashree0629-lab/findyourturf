@@ -194,6 +194,8 @@ Booking.updateOne = async (filter, update) => {
 Booking.deleteOne = async ({ _id }) => { rows.delete(String(_id)); return { deletedCount: 1 }; };
 AddonBooking.find = () => ({ lean: async () => [], select: async () => [] });
 AddonBooking.updateMany = async () => ({ modifiedCount: 0 });
+require("../models/PaymentOrder").updateMany = async () => ({ modifiedCount: 0 }); // the cancel path closes open Razorpay orders
+require("../utils/onlinePayments").expireHolds = async () => 0; // no real database here
 AddonBooking.deleteMany = async () => ({ deletedCount: 0 });
 User.findOne = async () => null;
 User.findById = async () => null;
