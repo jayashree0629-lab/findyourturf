@@ -25,6 +25,7 @@ const { mayAct } = require("./bookingKey");
 const { releaseCoupon } = require("./coupons");
 const alerts = require("./adminAlerts");
 const { notifyOwner } = require("./ownerNotify");
+const { sendBookingEmail } = require("./playerEmails");
 const R = require("./razorpay");
 
 const DEFAULT_HOLD_SECONDS = 600; // 10 minutes
@@ -73,6 +74,7 @@ async function expireHolds({ now = new Date(), turf = null, day = null, limit = 
         }
         await PaymentOrder.updateMany({ booking: b._id, status: "created" }, { $set: { status: "expired" } });
         (ctx.emit || noop)("booking:cancelled", { _id: b._id, reason: "PaymentHoldExpired" });
+        await sendBookingEmail("booking_cancelled", b._id, { reason: "PaymentHoldExpired" });
     }
     return expired;
 }
@@ -199,6 +201,7 @@ async function processGatewayPayment({ order, entity, via, gateway, ctx = {} }) 
         if (entity.order_id !== order._id || Number(entity.amount) !== order.amountPaise) return fail(409, "PAYMENT_MISMATCH", "This payment does not match the order. It was not counted.");
     }
     const stored = await storePayment(order, entity, via);
+    if (stored.status === "failed") await sendBookingEmail("payment_failed", stored.booking, { eventId: String(stored._id) });
     if (stored.status === "captured") {
         const applied = await applyCaptured(stored._id, ctx);
         return { ok: true, state: applied.state, payment: await OnlinePayment.findById(stored._id) };
@@ -243,6 +246,9 @@ async function applyCaptured(paymentId, ctx = {}) {
     if (first && fresh) {
         (ctx.emit || noop)("booking:payment", { booking: String(fresh._id), status: fresh.status });
         (ctx.emit || noop)("booking:confirmed", { _id: fresh._id, status: fresh.status });
+        // E-mail the player (best effort, never throws, one per event): "confirmed" when fully paid, otherwise "payment received" (split / part payment).
+        if (fresh.status === "Confirmed") await sendBookingEmail("booking_confirmed", fresh._id);
+        else await sendBookingEmail("payment_received", fresh._id, { amount: R.fromPaise(pay.amountPaise), eventId: String(pay._id) });
         try {
             if (fresh.status === "Confirmed") {
                 const Turf = require("../models/Turf");
@@ -380,8 +386,12 @@ async function applyRefundEntity(paymentId, subId, entity) {
         await OnlinePayment.updateOne({ _id: paymentId }, { $set: { "refunds.$[r].status": "pending", "refunds.$[r].refundId": entity.id || "" } }, { arrayFilters: [{ "r._id": subId, "r.status": { $in: ["requested", "pending"] } }] });
     } else {
         const moved = await OnlinePayment.updateOne({ _id: paymentId }, { $set: { "refunds.$[r].status": "processed", "refunds.$[r].refundId": entity.id || "", "refunds.$[r].processedAt": new Date() } }, { arrayFilters: [{ "r._id": subId, "r.status": { $ne: "processed" } }] });
-        void moved;
         await recordRefundInLedger(paymentId, subId);
+        if (moved.modifiedCount === 1) {
+            const paid = await OnlinePayment.findById(paymentId).select("booking refunds");
+            const done = paid && paid.refunds.find((r) => String(r._id) === String(subId));
+            if (done) await sendBookingEmail("refund_processed", paid.booking, { amount: R.fromPaise(done.amountPaise), eventId: String(subId) });
+        }
     }
     const now = await OnlinePayment.findById(paymentId);
     return refundView(now.refunds.find((r) => String(r._id) === String(subId)));

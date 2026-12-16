@@ -25,6 +25,8 @@ const visitorSchema = new mongoose.Schema(
         email: { type: String, default: "", trim: true, lowercase: true },
         googleId: { type: String, default: "", index: true },
         picture: { type: String, default: "" },
+        // Set when the number was proven with a one-time code (utils/phoneProof.js).
+        phoneVerifiedAt: { type: Date, default: undefined },
 
         lastVisitedAt: {
             type: Date,

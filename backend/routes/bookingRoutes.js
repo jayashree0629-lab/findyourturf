@@ -14,6 +14,7 @@ const playerBlock = require("../utils/playerBlock");
 const L = require("../utils/paymentLedger");
 const { requireBookingReady } = require("../utils/bookingIndexGuard");
 const { notifyOwner } = require("../utils/ownerNotify");
+const { sendBookingEmail } = require("../utils/playerEmails");
 const Coupon = require("../models/Coupon");
 const { validateCoupon, consumeCoupon, releaseCoupon } = require("../utils/coupons");
 const { safeMessage } = require("../utils/httpErrors");
@@ -115,6 +116,7 @@ async function applyCancellation(req, booking) {
 
     const turfDoc = await Turf.findById(booking.turf);
     await notifyOwner("BOOKING_CANCELLED", turfDoc, booking);
+    await sendBookingEmail("booking_cancelled", booking._id, { reason: booking.cancelReason });
 
     return saved;
 }
@@ -628,6 +630,7 @@ router.post("/", requireBookingReady, async (req, res) => {
         });
 
         await notifyOwner("NEW_BOOKING", turfDoc, booking);
+        await sendBookingEmail("booking_created", booking._id);
 
     } catch (error) {
         res.status(500).json({

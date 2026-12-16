@@ -295,6 +295,9 @@ async function startServer() {
       timer.unref();
     }
 
+    // E-mails that failed for a temporary reason are tried again (see utils/playerEmails.js). Does nothing when no e-mail provider is set up.
+    if (process.env.NODE_ENV !== "test") require("./utils/playerEmails").startRetryTimer();
+
     server.listen(PORT, "0.0.0.0", () => {
       console.log("----------------------------------");
       console.log("🚀 TURF HUB BACKEND");
