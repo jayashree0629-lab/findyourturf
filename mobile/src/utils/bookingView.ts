@@ -17,6 +17,9 @@ export type Booking = {
   cancelReason: string;
   players: number;
   totalAmount: number;
+  couponCode: string;
+  discountAmount: number;
+  addons: { name: string; quantity: number; lineTotal: number }[];
   amountDue: number; // still to be paid at the turf (0 for older bookings whose payment was never verified)
   refundDue: number; // money the venue still holds for a cancelled booking
   paymentStatus: string; // the server's word: Unpaid, Partially paid, Paid, Refund due ...
@@ -35,6 +38,9 @@ export type RawBooking = {
   cancelReason?: string;
   players?: number;
   totalAmount?: number;
+  couponCode?: string;
+  discountAmount?: number;
+  addons?: { serviceName?: string; quantity?: number; lineTotal?: number }[];
   payment?: { amountPending?: number; verified?: boolean; refundDue?: number; paymentStatus?: string };
   isPast?: boolean;
   canCancel?: boolean;
@@ -60,6 +66,9 @@ export function toBooking(raw: RawBooking, now = Date.now()): Booking {
     cancelReason: raw.cancelReason ?? '',
     players: raw.players ?? 1,
     totalAmount: raw.totalAmount ?? 0,
+    couponCode: raw.couponCode ?? '',
+    discountAmount: raw.discountAmount ?? 0,
+    addons: (raw.addons ?? []).map((a) => ({ name: a.serviceName || 'Add-on', quantity: a.quantity ?? 1, lineTotal: a.lineTotal ?? 0 })),
     // Older bookings have no verified payment trail, so no "amount due" is claimed for them.
     amountDue: payment && payment.verified !== false ? (payment.amountPending ?? 0) : 0,
     refundDue: payment?.refundDue ?? 0,

@@ -55,6 +55,7 @@ export default function ProfileScreen() {
         )
       ) : null}
       {message ? <Notice tone="success" message={message} /> : null}
+      <Button title="Notifications" variant="ghost" icon="notifications-outline" fullWidth onPress={() => router.push('/notifications')} />
       <Button title="Matches and scores" variant="ghost" fullWidth onPress={() => router.navigate('/matches')} />
       <Notice message="Your bookings can be seen and cancelled only from this phone. If you delete the app or change phones, contact the venue about bookings made here." />
       <AppText variant="caption" color={colors.textMuted}>

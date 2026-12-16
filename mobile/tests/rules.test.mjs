@@ -103,3 +103,62 @@ test('a server booking becomes what the screens show (payment, cancel, refund)',
   // a turf that was removed still renders
   assert.equal(toBooking({ _id: 'b2' }).turfName, 'Turf');
 });
+
+// ---- add-ons, coupons and the notification list ----
+import { addonPayload, chooseAddon, normaliseCode, payableTotal, pruneSelection, setEquipmentQuantity, toAddon } from '../src/utils/extras.ts';
+import { buildNotifications } from '../src/utils/notifications.ts';
+
+const addon = (id, type, price = 100) => toAddon({ _id: id, type, name: id, price });
+
+test('add-on rows from the server: bad rows are dropped, good rows keep their price', () => {
+  assert.equal(toAddon({ _id: 'a', type: 'balloons', price: 5 }), null);
+  assert.equal(toAddon({ _id: 'a', type: 'coach', price: -1 }), null);
+  assert.equal(toAddon({ type: 'coach', price: 5 }), null);
+  assert.equal(addon('p1', 'photography', 500).price, 500);
+});
+
+test('only one photographer / videographer / coach; equipment can be several', () => {
+  const all = [addon('p1', 'photography'), addon('p2', 'photography'), addon('e1', 'equipment')];
+  let sel = chooseAddon({}, all[0], all);
+  sel = chooseAddon(sel, all[1], all);
+  assert.deepEqual(sel, { p2: 1 });
+  sel = chooseAddon(sel, all[2], all);
+  sel = setEquipmentQuantity(sel, 'e1', 3);
+  assert.deepEqual(addonPayload(sel), [{ serviceId: 'e1', quantity: 3 }, { serviceId: 'p2', quantity: 1 }]);
+  assert.deepEqual(chooseAddon(sel, all[1], all), { e1: 3 }); // choosing it again removes it
+  assert.equal(setEquipmentQuantity({ e1: 2 }, 'e1', 0).e1, undefined);
+  assert.equal(setEquipmentQuantity({}, 'e1', 999).e1, 20);
+});
+
+test('an add-on that disappeared is removed from the request', () => {
+  assert.deepEqual(pruneSelection({ a: 1, gone: 2 }, [addon('a', 'coach')]), { a: 1 });
+});
+
+test('a coupon never makes the price negative, and codes are tidied', () => {
+  assert.equal(payableTotal(1000, 250), 750);
+  assert.equal(payableTotal(100, 500), 0);
+  assert.equal(payableTotal(100, -50), 100);
+  assert.equal(payableTotal(100, Number.NaN), 100);
+  assert.equal(normaliseCode('  save 10 '), 'SAVE10');
+});
+
+test('notifications: near bookings and live matches first, old and far things left out', () => {
+  const now = Date.parse('2027-03-02T10:00:00+05:30');
+  const booking = (id, date, extra = {}) => ({ id, turfName: 'Arena', date, startTime: '6:00 PM', status: 'Confirmed', isPast: false, amountDue: 0, refundDue: 0, ...extra });
+  const list = buildNotifications(
+    {
+      bookings: [
+        booking('today', '2027-03-02'),
+        booking('far', '2027-03-20'),
+        booking('past', '2027-03-01', { isPast: true }),
+        booking('oldcancel', '2027-01-01', { status: 'Cancelled' }),
+        booking('newcancel', '2027-03-01', { status: 'Cancelled' }),
+      ],
+      matches: [{ id: 'm1', title: 'A v B', status: 'LIVE' }, { id: 'm2', title: 'C v D', status: 'UPCOMING' }],
+      events: [{ id: 'e1', name: 'Cup', sport: 'Cricket', location: 'CBE', date: '', registrationOpen: true }, { id: 'e2', name: 'Shut', registrationOpen: false }],
+    },
+    now,
+  );
+  assert.deepEqual(list.map((n) => n.id), ['b-today', 'm-m1', 'b-newcancel', 'e-e1']);
+  assert.equal(list[0].title, 'Today: Arena');
+});

@@ -102,6 +102,16 @@ export default function BookingScreen() {
           {booking.players} {booking.players === 1 ? 'player' : 'players'} · {rupees(booking.totalAmount)}
           {active && booking.amountDue > 0 ? ` · ${rupees(booking.amountDue)} due at the turf` : ''}
         </AppText>
+        {booking.addons.length > 0 ? (
+          <AppText variant="body" color={colors.textSecondary}>
+            Add-ons: {booking.addons.map((a) => `${a.name}${a.quantity > 1 ? ` ×${a.quantity}` : ''}`).join(', ')}
+          </AppText>
+        ) : null}
+        {booking.discountAmount > 0 ? (
+          <AppText variant="body" color={colors.success}>
+            Coupon {booking.couponCode} saved you {rupees(booking.discountAmount)}.
+          </AppText>
+        ) : null}
         {booking.refundDue > 0 ? (
           <AppText variant="body" color={colors.warning}>
             {rupees(booking.refundDue)} will be returned by the venue.

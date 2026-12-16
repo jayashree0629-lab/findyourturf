@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { BackHeader } from '@/components/BackHeader';
@@ -13,10 +13,22 @@ import { useProfile } from '@/hooks/useProfile';
 import { useSession } from '@/hooks/useSession';
 import { useTurf } from '@/hooks/useTurf';
 import { BOOKING_CONFIG, createBooking, fetchMyBookings, fetchQuote, type Contact } from '@/services/bookings';
+import { fetchAddons, fetchMyCoupons, validateCoupon } from '@/services/extras';
 import { ApiError } from '@/services/http';
 import { colors, spacing } from '@/theme';
 import { formatDay, normalisePhone, rupees } from '@/utils/booking';
 import { actionMessage } from '@/utils/describeError';
+import {
+  ADDON_TYPE_LABEL,
+  type AddonSelection,
+  type AddonType,
+  type Discount,
+  chooseAddon,
+  normaliseCode,
+  payableTotal,
+  pruneSelection,
+  setEquipmentQuantity,
+} from '@/utils/extras';
 
 export default function CheckoutScreen() {
   const { turfId, date, start, end } = useLocalSearchParams<{ turfId: string; date: string; start: string; end: string }>();
@@ -29,17 +41,79 @@ export default function CheckoutScreen() {
   const [players, setPlayers] = useState(1);
   const [useFloodlight, setUseFloodlight] = useState(false);
   const [equipment, setEquipment] = useState<string[]>([]);
+  const [addons, setAddons] = useState<AddonSelection>({});
+  const [codeInput, setCodeInput] = useState('');
+  const [coupon, setCoupon] = useState<Discount | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Partial<Contact>>({});
   const [showErrors, setShowErrors] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<{ message: string; code?: string; status?: number } | null>(null);
 
   const contact: Contact = { ...profile, ...edits };
-  const choice = { turfId, date, startTime: start, endTime: end, players, useFloodlight, equipment };
+  const addonList = useQuery({
+    queryKey: ['addons', turf?.sports ?? []],
+    queryFn: () => fetchAddons(turf?.sports ?? []),
+    enabled: Boolean(turf),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // An add-on switched off while this screen is open must not stay in the request.
+  const activeAddons = addonList.data ? pruneSelection(addons, addonList.data) : addons;
+  const choice = { turfId, date, startTime: start, endTime: end, players, useFloodlight, equipment, addons: activeAddons };
   // The server works out the price; the app only shows it.
   const quote = useQuery({ queryKey: ['quote', choice], queryFn: () => fetchQuote(choice), staleTime: 0 });
 
   const phone = normalisePhone(contact.phone);
+
+  const myCoupons = useQuery({
+    queryKey: ['my-coupons', phone],
+    queryFn: () => fetchMyCoupons(phone as string),
+    enabled: Boolean(phone) && signedIn,
+    staleTime: 60 * 1000,
+  });
+
+
+  // A coupon has a minimum order: check it again whenever the price moves (add-on added or removed).
+  const subtotal = quote.data?.totalAmount ?? 0;
+  const appliedCode = coupon?.code;
+  useEffect(() => {
+    if (!appliedCode || !phone || !(subtotal > 0)) return;
+    let current = true;
+    validateCoupon(appliedCode, phone, subtotal)
+      .then((result) => current && setCoupon(result))
+      .catch((error) => {
+        if (!current) return;
+        setCoupon(null);
+        setCouponError(`${appliedCode} was removed: ${actionMessage(error)}`);
+      });
+    return () => {
+      current = false;
+    };
+  }, [appliedCode, phone, subtotal]);
+
+  async function applyCoupon(raw: string) {
+    const code = normaliseCode(raw);
+    if (!code || !phone || !(subtotal > 0)) {
+      setCouponError(phone ? 'Enter a coupon code.' : 'Add your mobile number first: coupons belong to it.');
+      return;
+    }
+    setCouponBusy(true);
+    setCouponError(null);
+    try {
+      setCoupon(await validateCoupon(code, phone, subtotal));
+      setCodeInput('');
+    } catch (error) {
+      setCoupon(null);
+      setCouponError(actionMessage(error));
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
+  const discount = coupon ? Math.min(coupon.discount, subtotal) : 0;
+  const payable = payableTotal(subtotal, discount);
   const nameError = contact.name.trim().length < 2 ? 'Enter your name.' : undefined;
   const phoneError = phone ? undefined : 'Enter a 10-digit mobile number.';
   const maxPlayers = BOOKING_CONFIG.maxPlayers;
@@ -52,7 +126,7 @@ export default function CheckoutScreen() {
     const details = { name: contact.name.trim(), phone, email: contact.email.trim() };
     try {
       await save(details);
-      const booking = await createBooking(choice, details);
+      const booking = await createBooking({ ...choice, couponCode: coupon?.code }, details);
       finish(booking.id);
     } catch (error) {
       // The reply may have been lost after the server saved the booking: look before giving up.
@@ -133,6 +207,57 @@ export default function CheckoutScreen() {
         </>
       ) : null}
 
+      {(addonList.data?.length ?? 0) > 0 ? (
+        <>
+          <SectionHeader title="Add-ons" subtitle="Optional. Priced by the venue; paid at the turf with the rest." />
+          {(['photography', 'videography', 'coach', 'equipment'] as AddonType[]).map((type) => {
+            const items = (addonList.data ?? []).filter((a) => a.type === type);
+            if (!items.length) return null;
+            return (
+              <View key={type} style={styles.gap}>
+                <AppText variant="label" color={colors.textSecondary}>
+                  {ADDON_TYPE_LABEL[type]}
+                </AppText>
+                <View style={styles.chips}>
+                  {items.map((a) => (
+                    <Chip
+                      key={a.id}
+                      label={`${a.name} +${rupees(a.price)}${a.priceUnit ? ` / ${a.priceUnit}` : ''}`}
+                      selected={Boolean(addons[a.id])}
+                      onPress={() => setAddons((current) => chooseAddon(current, a, addonList.data ?? []))}
+                    />
+                  ))}
+                </View>
+                {type === 'equipment'
+                  ? items
+                      .filter((a) => addons[a.id])
+                      .map((a) => (
+                        <View key={a.id} style={styles.stepper}>
+                          <AppText variant="body" style={styles.grow}>
+                            {a.name}
+                          </AppText>
+                          <Button
+                            title="−"
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => setAddons((c) => setEquipmentQuantity(c, a.id, (c[a.id] ?? 1) - 1))}
+                          />
+                          <AppText variant="bodyStrong">{addons[a.id]}</AppText>
+                          <Button
+                            title="+"
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => setAddons((c) => setEquipmentQuantity(c, a.id, (c[a.id] ?? 1) + 1))}
+                          />
+                        </View>
+                      ))
+                  : null}
+              </View>
+            );
+          })}
+        </>
+      ) : null}
+
       <SectionHeader title="Your details" subtitle="The venue uses this number to reach you." />
       {loaded ? (
         <View style={styles.form}>
@@ -163,13 +288,53 @@ export default function CheckoutScreen() {
         </View>
       ) : null}
 
+      <SectionHeader title="Coupon" />
+      <Card style={styles.gap}>
+        {coupon ? (
+          <View style={styles.line}>
+            <AppText variant="bodyStrong" color={colors.success} style={styles.grow}>
+              {coupon.code} applied: you save {rupees(discount)}
+            </AppText>
+            <Button title="Remove" variant="ghost" size="sm" onPress={() => setCoupon(null)} />
+          </View>
+        ) : (
+          <>
+            <Field
+              label="Coupon code"
+              value={codeInput}
+              onChangeText={setCodeInput}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              error={couponError ?? undefined}
+            />
+            <Button
+              title="Apply"
+              variant="secondary"
+              size="sm"
+              loading={couponBusy}
+              disabled={couponBusy || !codeInput.trim() || !quote.data}
+              onPress={() => void applyCoupon(codeInput)}
+            />
+            {(myCoupons.data ?? []).length > 0 ? (
+              <View style={styles.chips}>
+                {(myCoupons.data ?? []).map((c) => (
+                  <Chip key={c.code} label={c.label ? `${c.code} · ${c.label}` : c.code} onPress={() => void applyCoupon(c.code)} />
+                ))}
+              </View>
+            ) : null}
+          </>
+        )}
+      </Card>
+
       <Card style={styles.gap}>
         {quote.data ? (
           <>
             <Line label="Turf" value={rupees(quote.data.baseAmount)} />
             {quote.data.floodlightAmount > 0 ? <Line label="Floodlights" value={rupees(quote.data.floodlightAmount)} /> : null}
             {quote.data.equipmentAmount > 0 ? <Line label="Equipment" value={rupees(quote.data.equipmentAmount)} /> : null}
-            <Line label="Total, pay at the turf" value={rupees(quote.data.totalAmount)} strong />
+            {quote.data.addonsAmount > 0 ? <Line label="Add-ons" value={rupees(quote.data.addonsAmount)} /> : null}
+            {discount > 0 ? <Line label={`Coupon ${coupon?.code ?? ''}`} value={`− ${rupees(discount)}`} /> : null}
+            <Line label="Total, pay at the turf" value={rupees(payable)} strong />
           </>
         ) : quote.isError ? (
           <>
@@ -214,5 +379,6 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   form: { gap: spacing.md },
+  grow: { flex: 1 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
 });

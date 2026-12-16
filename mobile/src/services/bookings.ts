@@ -1,5 +1,6 @@
 import { toBooking, type Booking, type RawBooking } from '@/utils/bookingView';
 import { bookingHeaders } from './bookingKey';
+import { addonPayload, type AddonSelection } from '@/utils/extras';
 import { apiGet, apiPost, apiPut } from './http';
 
 export type { Booking, BookingStatus } from '@/utils/bookingView';
@@ -23,9 +24,17 @@ export type BookingChoice = {
   players: number;
   useFloodlight: boolean;
   equipment: string[];
+  addons?: AddonSelection;
+  couponCode?: string;
 };
 
-export type Quote = { baseAmount: number; floodlightAmount: number; equipmentAmount: number; totalAmount: number };
+export type Quote = {
+  baseAmount: number;
+  floodlightAmount: number;
+  equipmentAmount: number;
+  addonsAmount: number;
+  totalAmount: number;
+};
 
 export async function fetchQuote(c: BookingChoice): Promise<Quote> {
   return apiPost<Quote>('/api/bookings/quote', {
@@ -35,7 +44,7 @@ export async function fetchQuote(c: BookingChoice): Promise<Quote> {
     players: c.players,
     useFloodlight: c.useFloodlight,
     equipment: c.equipment,
-    addons: [],
+    addons: addonPayload(c.addons ?? {}),
   });
 }
 
@@ -49,7 +58,8 @@ const bookingBody = (c: BookingChoice, contact: Contact) => ({
   players: c.players,
   useFloodlight: c.useFloodlight,
   equipment: c.equipment,
-  addons: [],
+  addons: addonPayload(c.addons ?? {}),
+  ...(c.couponCode ? { couponCode: c.couponCode } : {}),
   paymentMethod: 'Venue', // pay at the turf; only an admin can record real money
   paymentPlan: 'full',
   splitMembers: [],
