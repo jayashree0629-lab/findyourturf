@@ -66,6 +66,7 @@ import {
 } from "../services/api";
 import { socket } from "../services/socket";
 import SmartImage from "../components/common/SmartImage";
+import ConnectionStatus from "../components/admin/ConnectionStatus";
 import { getAdmin } from "../services/auth";
 
 const ROUNDS = ["Round 1", "Round 2", "Semi Final", "Final"];
@@ -1380,16 +1381,7 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "0.88rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: "8px", borderBottom: "1px solid var(--border-subtle)" }}>
-                <span style={{ color: "var(--text-muted)" }}>Socket.IO Service:</span>
-                <span className="badge badge-live">Active & Connected</span>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "var(--text-muted)" }}>Platform Version:</span>
-                <strong>v2.4 SaaS Production</strong>
-              </div>
-            </div>
+            <ConnectionStatus />
           </div>
         </div>
       )}
