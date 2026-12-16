@@ -22,6 +22,7 @@ const seedAddons = require("./config/seedAddons");
 const mongoose = require("mongoose");
 const Booking = require("./models/Booking");
 const { createBookingIndexGuard } = require("./utils/bookingIndexGuard");
+const { startupSeedsEnabled } = require("./utils/startupSeeds");
 const { publicWriteLimit } = require("./utils/publicWriteLimit");
 
 const app = express();
@@ -262,8 +263,12 @@ async function startServer() {
     const restoredLocks = await require("./routes/authRoutes").loginStore.hydrate();
     if (restoredLocks) console.log(`Restored ${restoredLocks} saved sign-in counter(s).`);
     await seedAdmin();
-    await seedTurfs();
-    await seedAddons();
+    if (startupSeedsEnabled()) {
+      await seedTurfs();
+      await seedAddons();
+    } else {
+      console.log("Turf and add-on start-up seeds are off (set STARTUP_SEEDS=on to run them on a new empty database).");
+    }
 
     // Booking is switched on only after the unique slot index is verified (see utils/bookingIndexGuard.js). If that
     // fails the site still starts; creating a booking answers 503 "paused" and the reason is logged.
