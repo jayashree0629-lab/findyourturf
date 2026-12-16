@@ -12,7 +12,7 @@
  *   find, insert, update, remove          read and write records (the app deletes turfs, events, bookings, ...)
  *   createIndex, listIndexes              start-up index guard and automatic indexes
  *   createCollection                      first use of new collections (audit log, alerts, sign-in locks)
- *   killCursors                           lets the driver close unfinished reads cleanly
+ *   (killCursors is not offered by Atlas custom roles; MongoDB lets a user close its own cursors anyway)
  *   listCollections                       database level; used when collections are created
  * Anything else (dropping collections or indexes, renaming, user or role management, other databases, cluster
  * level actions) is reported as EXTRA and counts as a failure for the "app" profile.
@@ -23,7 +23,7 @@ const { MongoClient } = require("mongodb");
 
 const PROFILES = {
   app: {
-    required: ["find", "insert", "update", "remove", "createIndex", "listIndexes", "createCollection", "killCursors", "listCollections"],
+    required: ["find", "insert", "update", "remove", "createIndex", "listIndexes", "createCollection", "listCollections"],
     // Allowed on top of "required" only because Atlas always bundles them with the above; none is dangerous.
     tolerated: [],
   },
