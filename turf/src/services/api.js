@@ -237,19 +237,19 @@ export async function getMatchScorecard(matchId) {
 }
 
 // --- Quick visitor registration ---
-export async function registerVisitor({ name, phone, googleCredential }) {
+export async function registerVisitor({ name, phone, googleCredential, phoneProof }) {
   const data = await request("/api/visitors/register", {
     method: "POST",
-    body: JSON.stringify({ name, phone, googleCredential }),
+    body: JSON.stringify({ name, phone, googleCredential, phoneProof }),
   });
   return data.visitor;
 }
 
 // Existing player signing in with just a mobile number.
-export async function loginVisitor({ phone }) {
+export async function loginVisitor({ phone, phoneProof }) {
   const data = await request("/api/visitors/login", {
     method: "POST",
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify({ phone, phoneProof }),
   });
   return data.visitor;
 }
@@ -259,8 +259,17 @@ export async function getAuthConfig() {
   try {
     return await request("/api/visitors/config");
   } catch {
-    return { googleEnabled: false };
+    return { googleEnabled: false, otpEnabled: false, otpRequired: false };
   }
+}
+
+// One-time code by SMS. The server answers the same for any valid number; "verify" returns a short-lived proof of the number.
+export async function sendPhoneCode(phone) {
+  return request("/api/visitors/otp/send", { method: "POST", body: JSON.stringify({ phone }) });
+}
+export async function verifyPhoneCode(phone, code) {
+  const data = await request("/api/visitors/otp/verify", { method: "POST", body: JSON.stringify({ phone, code }) });
+  return data.phoneProof;
 }
 
 // Exchanges a Google credential for the player (if they've signed up before)

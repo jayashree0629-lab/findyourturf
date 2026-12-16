@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Phone, User, ArrowRight, CalendarCheck, Users, Ticket, ShieldCheck } from "lucide-react";
-import { registerVisitor, loginVisitor, getAuthConfig, googleSignIn } from "../services/api";
+import { registerVisitor, loginVisitor, getAuthConfig, googleSignIn, sendPhoneCode, verifyPhoneCode } from "../services/api";
 import { saveVisitor } from "../services/profile";
 
 const PHONE_RE = /^[6-9]\d{9}$/;
@@ -51,6 +51,9 @@ export default function QuickRegister({ onComplete }) {
   const [googleReady, setGoogleReady] = useState(false);
   const [googleProfile, setGoogleProfile] = useState(null); // { credential, name, email, picture }
   const googleSlot = useRef(null);
+  const [authCfg, setAuthCfg] = useState({ otpEnabled: false, otpRequired: false });
+  const [codeStep, setCodeStep] = useState(false); // true while we wait for the 6-digit code
+  const [code, setCode] = useState("");
 
   const finish = (visitor) => {
     saveVisitor({ visitorId: visitor.id, name: visitor.name, phone: visitor.phone });
@@ -65,10 +68,10 @@ export default function QuickRegister({ onComplete }) {
   // Google button: only rendered when both the frontend and backend are set up.
   useEffect(() => {
     let cancelled = false;
-    if (!GOOGLE_CLIENT_ID) return undefined;
     (async () => {
       const cfg = await getAuthConfig();
-      if (!cfg.googleEnabled) return;
+      setAuthCfg({ otpEnabled: Boolean(cfg.otpEnabled), otpRequired: Boolean(cfg.otpRequired) });
+      if (!cfg.googleEnabled || !GOOGLE_CLIENT_ID) return;
       try {
         const google = await loadGoogleScript();
         if (cancelled || !google || !googleSlot.current) return;
@@ -117,6 +120,25 @@ export default function QuickRegister({ onComplete }) {
     return Object.keys(next).length === 0;
   };
 
+  // The real sign-in / sign-up call. phoneProof is present once the number was confirmed with a code.
+  const proceed = async (phoneProof) => {
+    const visitor =
+      mode === "signin" && !googleProfile
+        ? await loginVisitor({ phone, phoneProof })
+        : await registerVisitor({
+            name: name.trim(),
+            phone,
+            phoneProof,
+            googleCredential: googleProfile ? googleProfile.credential : undefined,
+          });
+    finish(visitor);
+  };
+
+  const handleFailure = (err) => {
+    if (mode === "signin" && err.status === 404) setMessage({ type: "info", text: err.message });
+    else setMessage({ type: "error", text: explain(err) });
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setMessage(null);
@@ -125,24 +147,63 @@ export default function QuickRegister({ onComplete }) {
 
     setLoading(true);
     try {
-      const visitor =
-        mode === "signin" && !googleProfile
-          ? await loginVisitor({ phone })
-          : await registerVisitor({
-              name: name.trim(),
-              phone,
-              googleCredential: googleProfile ? googleProfile.credential : undefined,
-            });
-      finish(visitor);
-    } catch (err) {
-      if (mode === "signin" && err.status === 404) {
-        setMessage({ type: "info", text: err.message });
-      } else {
-        setMessage({ type: "error", text: explain(err) });
+      if (authCfg.otpEnabled) {
+        // Texting a code needs an SMS service on the server. If it is not working and codes are optional, carry on without.
+        try {
+          await sendPhoneCode(phone);
+          setCodeStep(true);
+          setCode("");
+          setMessage({ type: "info", text: `We texted a 6-digit code to +91 ${phone}. Enter it below.` });
+          return;
+        } catch (err) {
+          if (err.status === 429) {
+            setCodeStep(true);
+            setMessage({ type: "info", text: "A code was sent a moment ago. Enter it below, or wait a few seconds to ask for a new one." });
+            return;
+          }
+          if (authCfg.otpRequired || err.status === 0) throw err;
+        }
       }
+      await proceed(undefined);
+    } catch (err) {
+      handleFailure(err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const confirmCode = async (e) => {
+    e.preventDefault();
+    setMessage(null);
+    if (!/^\d{6}$/.test(code)) return setMessage({ type: "error", text: "Enter the 6-digit code from the text message." });
+    setLoading(true);
+    try {
+      const proof = await verifyPhoneCode(phone, code);
+      await proceed(proof);
+    } catch (err) {
+      handleFailure(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendCode = async () => {
+    setMessage(null);
+    setLoading(true);
+    try {
+      await sendPhoneCode(phone);
+      setMessage({ type: "info", text: "A new code is on its way. Only the newest code works." });
+    } catch (err) {
+      setMessage({ type: "error", text: err.status === 429 ? "Please wait a few seconds before asking for another code." : explain(err) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const backToNumber = () => {
+    setCodeStep(false);
+    setCode("");
+    setMessage(null);
   };
 
   const fallbackGoogle = () =>
@@ -222,6 +283,30 @@ export default function QuickRegister({ onComplete }) {
 
           {message && <div className={`ui-alert ${message.type}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
 
+          {codeStep ? (
+            <form onSubmit={confirmCode} noValidate>
+              <div className="ui-field">
+                <label htmlFor="auth-code">6-digit code</label>
+                <input
+                  id="auth-code"
+                  className="ui-input"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="------"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  disabled={loading}
+                />
+                <div className="hint">Sent to +91 {phone}. It works for a few minutes.</div>
+              </div>
+              <button type="submit" className="ui-btn ui-btn-primary ui-btn-lg ui-btn-block" disabled={loading}>
+                {loading ? "Please wait…" : "Verify and continue"}
+                {!loading && <ArrowRight size={18} />}
+              </button>
+              <button type="button" className="ui-btn ui-btn-ghost ui-btn-block" style={{ marginTop: 10 }} onClick={resendCode} disabled={loading}>Send a new code</button>
+              <button type="button" className="ui-btn ui-btn-ghost ui-btn-block" onClick={backToNumber} disabled={loading}>Change number</button>
+            </form>
+          ) : (
           <form onSubmit={submit} noValidate>
             {(mode === "signup" || showGoogleStep) && (
               <div className="ui-field">
@@ -257,7 +342,7 @@ export default function QuickRegister({ onComplete }) {
                   disabled={loading}
                 />
               </div>
-              {errors.phone ? <div className="err">{errors.phone}</div> : <div className="hint"><Phone size={12} style={{ verticalAlign: "-1px" }} /> No password or OTP needed.</div>}
+              {errors.phone ? <div className="err">{errors.phone}</div> : <div className="hint"><Phone size={12} style={{ verticalAlign: "-1px" }} /> {authCfg.otpEnabled ? "We will text you a one-time code." : "No password or OTP needed."}</div>}
             </div>
 
             <button type="submit" className="ui-btn ui-btn-primary ui-btn-lg ui-btn-block" disabled={loading}>
@@ -265,6 +350,7 @@ export default function QuickRegister({ onComplete }) {
               {!loading && <ArrowRight size={18} />}
             </button>
           </form>
+          )}
 
           {showGoogleStep && (
             <button className="ui-btn ui-btn-ghost ui-btn-block" style={{ marginTop: 10 }} onClick={() => setGoogleProfile(null)}>
