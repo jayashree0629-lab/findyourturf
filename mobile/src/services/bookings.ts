@@ -5,7 +5,7 @@ import { apiGet, apiPost, apiPut } from './http';
 
 export type { Booking, BookingStatus } from '@/utils/bookingView';
 
-// The current server books a slot straight away (no "reserve first" step) and always takes payment at the turf.
+// Pay at the turf books the slot straight away. Pay online books it as "Held" for a few minutes, until the payment is verified.
 export type BookingConfig = { maxAdvanceDays: number; maxPlayers: number };
 export const BOOKING_CONFIG: BookingConfig = { maxAdvanceDays: 30, maxPlayers: 50 };
 
@@ -52,7 +52,9 @@ export async function fetchQuote(c: BookingChoice): Promise<Quote> {
 
 export type Contact = { name: string; phone: string; email: string };
 
-const bookingBody = (c: BookingChoice, contact: Contact) => ({
+export type PayMethod = 'Venue' | 'Online';
+
+const bookingBody = (c: BookingChoice, contact: Contact, method: PayMethod) => ({
   turf: c.turfId,
   bookingDate: c.date,
   startTime: c.startTime,
@@ -62,7 +64,7 @@ const bookingBody = (c: BookingChoice, contact: Contact) => ({
   equipment: c.equipment,
   addons: addonPayload(c.addons ?? {}),
   ...(c.couponCode ? { couponCode: c.couponCode } : {}),
-  paymentMethod: 'Venue', // pay at the turf; only an admin can record real money
+  paymentMethod: method, // 'Venue' = pay at the turf (staff record the money); 'Online' = Razorpay, held until the server verifies the payment
   paymentPlan: c.split && c.split.length > 0 ? 'split' : 'full',
   splitMembers: c.split ?? [],
   contact,
@@ -70,8 +72,8 @@ const bookingBody = (c: BookingChoice, contact: Contact) => ({
 
 // Never retried automatically: a repeat could book twice. The booking key (sent as a header) is what lets only this
 // phone see and cancel the booking later.
-export async function createBooking(c: BookingChoice, contact: Contact): Promise<Booking> {
-  const data = await apiPost<{ booking: RawBooking }>('/api/bookings', bookingBody(c, contact), await bookingHeaders());
+export async function createBooking(c: BookingChoice, contact: Contact, method: PayMethod = 'Venue'): Promise<Booking> {
+  const data = await apiPost<{ booking: RawBooking }>('/api/bookings', bookingBody(c, contact, method), await bookingHeaders());
   return toBooking(data.booking);
 }
 

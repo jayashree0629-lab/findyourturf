@@ -1,6 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 
 import { BackHeader } from '@/components/BackHeader';
@@ -11,6 +11,9 @@ import { AppText, Badge, Button, Card, EmptyState, Screen } from '@/components/u
 import { BOOKING_EVENTS, useLiveEvents } from '@/hooks/useLiveEvents';
 import { useMyBookings } from '@/hooks/useMyBookings';
 import { cancelBooking } from '@/services/bookings';
+import { fetchBookingPayments } from '@/services/payments';
+import { usePayOnline } from '@/hooks/usePayOnline';
+import { holdCountdown } from '@/utils/payment';
 import { colors, spacing } from '@/theme';
 import { canDial, formatDay, rupees } from '@/utils/booking';
 import { actionMessage } from '@/utils/describeError';
@@ -29,11 +32,44 @@ export default function BookingScreen() {
   const [askCancel, setAskCancel] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [payNote, setPayNote] = useState<{ tone: 'success' | 'danger'; message: string } | null>(null);
+  const { pay, element: payElement } = usePayOnline();
+  const waitingForPayment = booking?.status === 'Held';
+  const payments = useQuery({
+    queryKey: ['booking-payments', id, phone],
+    queryFn: () => fetchBookingPayments(id, phone as string),
+    enabled: Boolean(phone && booking && (booking.paidOnline || waitingForPayment)),
+    staleTime: 15 * 1000,
+  });
+
+  useEffect(() => {
+    if (!waitingForPayment) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waitingForPayment]);
 
   useLiveEvents(BOOKING_EVENTS, (payload) => {
     const changed = payload as { _id?: string } | undefined;
     if (phone && (!changed || changed._id === id)) void refetch();
   });
+
+  // The server decides whether the money arrived; this only shows its answer.
+  async function payNow() {
+    if (busy || !phone) return;
+    setBusy(true);
+    setPayNote(null);
+    try {
+      const result = await pay(id, phone);
+      if (result.state === 'paid') setPayNote({ tone: 'success', message: 'Payment received and verified. Your booking is confirmed.' });
+      else setPayNote({ tone: 'danger', message: 'message' in result ? result.message : 'The payment was not completed.' });
+    } finally {
+      await refetch();
+      void payments.refetch();
+      void client.invalidateQueries({ queryKey: ['slots'] });
+      setBusy(false);
+    }
+  }
 
   async function cancel() {
     if (busy || !phone) return;
@@ -74,7 +110,7 @@ export default function BookingScreen() {
     );
   }
 
-  const active = booking.status === 'Confirmed' || booking.status === 'Pending';
+  const active = booking.status === 'Confirmed' || booking.status === 'Pending' || booking.status === 'Held';
   const badge = bookingBadge(booking);
 
   return (
@@ -82,8 +118,12 @@ export default function BookingScreen() {
       <BackHeader title="Booking" subtitle={booking.turfName} />
 
       {booking.status === 'Confirmed' && !booking.isPast ? (
-        <Notice tone="success" message="Your booking is confirmed. Pay at the turf." />
+        <Notice tone="success" message={booking.paidOnline ? 'Your booking is confirmed and paid online.' : 'Your booking is confirmed. Pay at the turf.'} />
       ) : null}
+      {waitingForPayment ? (
+        <Notice tone="danger" message={`Your slot is held for ${holdCountdown(booking.holdExpiresAt, now) ?? '0:00'}. Pay now to confirm it; otherwise it is released and nothing is charged.`} />
+      ) : null}
+      {payNote ? <Notice tone={payNote.tone} message={payNote.message} /> : null}
       {done ? <Notice tone="success" message={done} /> : null}
       {failure ? <Notice tone="danger" message={failure} /> : null}
 
@@ -100,7 +140,7 @@ export default function BookingScreen() {
         </AppText>
         <AppText variant="body" color={colors.textSecondary}>
           {booking.players} {booking.players === 1 ? 'player' : 'players'} · {rupees(booking.totalAmount)}
-          {active && booking.amountDue > 0 ? ` · ${rupees(booking.amountDue)} due at the turf` : ''}
+          {active && booking.amountDue > 0 ? ` · ${rupees(booking.amountDue)} due ${booking.paidOnline || waitingForPayment ? 'online' : 'at the turf'}` : ''}
         </AppText>
         {booking.addons.length > 0 ? (
           <AppText variant="body" color={colors.textSecondary}>
@@ -127,12 +167,28 @@ export default function BookingScreen() {
             Coupon {booking.couponCode} saved you {rupees(booking.discountAmount)}.
           </AppText>
         ) : null}
+        {(payments.data ?? []).length > 0 ? (
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="bodyStrong">Online payments</AppText>
+            {(payments.data ?? []).map((p) => (
+              <AppText key={p.id} variant="body" color={p.counted ? colors.success : colors.textSecondary}>
+                {rupees(p.amount)} · {p.status === 'captured' ? (p.counted ? 'paid' : 'received, to be refunded') : p.status === 'failed' ? 'failed' : 'not completed'}
+                {p.refunded > 0 ? ` · refunded ${rupees(p.refunded)}` : ''}
+                {p.receiptNo ? ` · receipt ${p.receiptNo}` : ''}
+              </AppText>
+            ))}
+          </View>
+        ) : null}
         {booking.refundDue > 0 ? (
           <AppText variant="body" color={colors.warning}>
             {rupees(booking.refundDue)} will be returned by the venue.
           </AppText>
         ) : null}
       </Card>
+
+      {waitingForPayment ? (
+        <Button title={`Pay now · ${rupees(booking.amountDue)}`} fullWidth loading={busy} disabled={busy} onPress={() => void payNow()} />
+      ) : null}
 
       {booking.status !== 'Cancelled' ? (
         <View style={styles.actions}>
@@ -183,6 +239,7 @@ export default function BookingScreen() {
           onPress={() => router.push({ pathname: '/book/[turfId]', params: { turfId: booking.turfId } })}
         />
       ) : null}
+      {payElement}
     </Screen>
   );
 }

@@ -13,6 +13,9 @@ import { useProfile } from '@/hooks/useProfile';
 import { useSession } from '@/hooks/useSession';
 import { useTurf } from '@/hooks/useTurf';
 import { BOOKING_CONFIG, createBooking, fetchMyBookings, fetchQuote, type Contact } from '@/services/bookings';
+import { fetchPaymentConfig } from '@/services/payments';
+import { usePayOnline } from '@/hooks/usePayOnline';
+import { holdCountdown, type PayResult } from '@/utils/payment';
 import { fetchAddons, fetchMyCoupons, validateCoupon } from '@/services/extras';
 import { ApiError } from '@/services/http';
 import { colors, spacing } from '@/theme';
@@ -30,6 +33,8 @@ import {
   pruneSelection,
   setEquipmentQuantity,
 } from '@/utils/extras';
+
+const currentTime = () => Date.now(); // outside the component: the lint rule only allows the clock in event handlers
 
 export default function CheckoutScreen() {
   const { turfId, date, start, end } = useLocalSearchParams<{ turfId: string; date: string; start: string; end: string }>();
@@ -53,6 +58,20 @@ export default function CheckoutScreen() {
   const [showErrors, setShowErrors] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<{ message: string; code?: string; status?: number } | null>(null);
+  // Online payment: the booking made for it (held until paid) and how the last attempt ended.
+  const [payOnline, setPayOnline] = useState(true);
+  const [held, setHeld] = useState<{ id: string; expiresAt: number } | null>(null);
+  const [payIssue, setPayIssue] = useState<PayResult | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const { pay, element: payElement } = usePayOnline();
+  const paymentConfig = useQuery({ queryKey: ['payment-config'], queryFn: fetchPaymentConfig, staleTime: 60 * 1000 });
+  const online = paymentConfig.data?.enabled === true && payOnline;
+
+  useEffect(() => {
+    if (!held) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [held]);
 
   const contact: Contact = { ...profile, ...edits };
   const addonList = useQuery({
@@ -131,7 +150,16 @@ export default function CheckoutScreen() {
     const details = { name: contact.name.trim(), phone, email: contact.email.trim() };
     try {
       await save(details);
-      const booking = await createBooking({ ...choice, couponCode: coupon?.code, split: splitCheck?.ok ? splitCheck.members : undefined }, details);
+      if (online && held) {
+        await payFor(held.id, phone); // trying again for the booking we already made: no second booking, same slot
+        return;
+      }
+      const booking = await createBooking({ ...choice, couponCode: coupon?.code, split: splitCheck?.ok ? splitCheck.members : undefined }, details, online ? 'Online' : 'Venue');
+      if (online) {
+        setHeld({ id: booking.id, expiresAt: booking.holdExpiresAt ?? currentTime() + (paymentConfig.data?.holdSeconds ?? 600) * 1000 });
+        await payFor(booking.id, phone);
+        return;
+      }
       finish(booking.id);
     } catch (error) {
       // The reply may have been lost after the server saved the booking: look before giving up.
@@ -147,6 +175,22 @@ export default function CheckoutScreen() {
       else setFailure({ message: actionMessage(error), code: error instanceof ApiError ? error.code : undefined, status: error instanceof ApiError ? error.status : undefined });
     } finally {
       setSending(false);
+    }
+  }
+
+  // Opens Razorpay. Only the server's verified answer counts as paid; anything else leaves the slot held and lets the player retry.
+  async function payFor(id: string, phoneNumber: string) {
+    setPayIssue(null);
+    const result = await pay(id, phoneNumber);
+    if (result.state === 'paid') {
+      setHeld(null);
+      finish(id);
+    } else if (result.state === 'expired' || result.state === 'unapplied') {
+      setHeld(null);
+      setPayIssue(result);
+      void client.invalidateQueries({ queryKey: ['slots', turfId] });
+    } else {
+      setPayIssue(result);
     }
   }
 
@@ -214,7 +258,7 @@ export default function CheckoutScreen() {
 
       {(addonList.data?.length ?? 0) > 0 ? (
         <>
-          <SectionHeader title="Add-ons" subtitle="Optional. Priced by the venue; paid at the turf with the rest." />
+          <SectionHeader title="Add-ons" subtitle={online ? 'Optional. Priced by the venue and included in the online payment.' : 'Optional. Priced by the venue; paid at the turf with the rest.'} />
           {(['photography', 'videography', 'coach', 'equipment'] as AddonType[]).map((type) => {
             const items = (addonList.data ?? []).filter((a) => a.type === type);
             if (!items.length) return null;
@@ -366,7 +410,7 @@ export default function CheckoutScreen() {
             {quote.data.equipmentAmount > 0 ? <Line label="Equipment" value={rupees(quote.data.equipmentAmount)} /> : null}
             {quote.data.addonsAmount > 0 ? <Line label="Add-ons" value={rupees(quote.data.addonsAmount)} /> : null}
             {discount > 0 ? <Line label={`Coupon ${coupon?.code ?? ''}`} value={`− ${rupees(discount)}`} /> : null}
-            <Line label="Total, pay at the turf" value={rupees(payable)} strong />
+            <Line label={online ? 'Total, pay online' : 'Total, pay at the turf'} value={rupees(payable)} strong />
           </>
         ) : quote.isError ? (
           <>
@@ -380,17 +424,35 @@ export default function CheckoutScreen() {
         )}
       </Card>
 
+      {paymentConfig.data?.enabled ? (
+        <>
+          <SectionHeader title="How would you like to pay?" subtitle={online ? 'Secure payment by Razorpay (test mode: no real money). The booking is confirmed only after the payment is verified.' : 'Pay in cash or UPI when you arrive; the venue records it.'} />
+          <View style={styles.chips}>
+            <Chip label="Pay online now" selected={payOnline} onPress={() => !held && setPayOnline(true)} />
+            <Chip label="Pay at the turf" selected={!payOnline} onPress={() => !held && setPayOnline(false)} />
+          </View>
+        </>
+      ) : null}
+
+      {held ? (
+        <Notice tone="danger" message={`Your slot is held for ${holdCountdown(held.expiresAt, now) ?? '0:00'}. Finish the payment to confirm it; otherwise it is released and nothing is charged.`} />
+      ) : null}
+      {payIssue && payIssue.state !== 'paid' ? <Notice tone="danger" message={payIssue.message} /> : null}
+      {held && payIssue?.state === 'pending' ? (
+        <Button title="View booking and check payment" variant="secondary" fullWidth onPress={() => finish(held.id)} />
+      ) : null}
       {failure ? <Notice tone="danger" message={failure.message} /> : null}
       {slotGone ? <Button title="Pick another time" variant="secondary" fullWidth onPress={() => router.back()} /> : null}
       {blocked ? <Notice message="Your account cannot make new bookings right now. Existing bookings are not affected. Please contact the venue or FindYourTurf support." /> : null}
 
       <Button
-        title="Confirm booking · pay at turf"
+        title={online ? (held ? `Try payment again · ${rupees(splitCheck?.ok ? shareOf(payable, players) : payable)}` : `Pay ${rupees(splitCheck?.ok ? shareOf(payable, players) : payable)} now`) : 'Confirm booking · pay at turf'}
         fullWidth
         loading={sending}
         disabled={!quote.data || !loaded || !end}
         onPress={() => void submit()}
       />
+      {payElement}
     </Screen>
   );
 }

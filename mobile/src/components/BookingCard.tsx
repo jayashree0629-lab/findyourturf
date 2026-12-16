@@ -6,7 +6,7 @@ import { formatDay, rupees } from '@/utils/booking';
 import { AppText, Badge, Card } from './ui';
 
 export function bookingBadge(b: Booking): { label: string; tone: 'success' | 'warning' | 'neutral' | 'primary' } {
-  if (b.status === 'Held') return { label: 'Waiting for you to confirm', tone: 'warning' };
+  if (b.status === 'Held') return { label: 'Waiting for payment', tone: 'warning' };
   if (b.status === 'Cancelled') return { label: b.cancelReason === 'NoShow' ? 'Missed' : 'Cancelled', tone: 'neutral' };
   if (b.status === 'Pending') return { label: 'Pending', tone: 'primary' };
   return { label: 'Confirmed', tone: 'success' };

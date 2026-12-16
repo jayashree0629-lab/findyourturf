@@ -26,7 +26,8 @@ export type Booking = {
   paymentStatus: string; // the server's word: Unpaid, Partially paid, Paid, Refund due ...
   isPast: boolean;
   canCancel: boolean;
-  holdExpiresAt: number | null; // only used by servers that reserve a slot first; the current server never does
+  holdExpiresAt: number | null; // an online booking waiting for its payment: the slot is held until then
+  paidOnline: boolean; // money for this booking came in through Razorpay (verified by the server)
 };
 
 export type RawBooking = {
@@ -45,16 +46,18 @@ export type RawBooking = {
   paymentPlan?: string;
   perPersonAmount?: number;
   splitMembers?: { name?: string; phone?: string; paid?: boolean; claimedAt?: string | null }[];
-  payment?: { amountPending?: number; verified?: boolean; refundDue?: number; paymentStatus?: string };
+  payment?: { amountPending?: number; amountPaid?: number; verified?: boolean; refundDue?: number; paymentStatus?: string };
   isPast?: boolean;
   canCancel?: boolean;
   holdRemainingSeconds?: number;
+  paymentMethod?: string;
 };
 
 export function toBooking(raw: RawBooking, now = Date.now()): Booking {
   const turf = typeof raw.turf === 'object' && raw.turf ? raw.turf : undefined;
-  const held = raw.status === 'Held';
   const payment = raw.payment;
+  // An online booking that is unpaid and still inside its payment window is the app's "Held" state (the server keeps it as Pending).
+  const held = raw.status === 'Held' || (raw.status === 'Pending' && raw.paymentMethod === 'Online' && (raw.holdRemainingSeconds ?? 0) > 0 && (payment?.amountPending ?? 0) > 0);
   return {
     id: String(raw._id),
     turfId: String(turf?._id ?? (typeof raw.turf === 'string' ? raw.turf : '')),
@@ -66,7 +69,7 @@ export function toBooking(raw: RawBooking, now = Date.now()): Booking {
     date: String(raw.bookingDate ?? '').slice(0, 10),
     startTime: raw.startTime ?? '',
     endTime: raw.endTime ?? '',
-    status: raw.status ?? 'Pending',
+    status: held ? 'Held' : (raw.status ?? 'Pending'),
     cancelReason: raw.cancelReason ?? '',
     players: raw.players ?? 1,
     totalAmount: raw.totalAmount ?? 0,
@@ -92,6 +95,7 @@ export function toBooking(raw: RawBooking, now = Date.now()): Booking {
     isPast: Boolean(raw.isPast),
     canCancel: Boolean(raw.canCancel),
     holdExpiresAt: held && typeof raw.holdRemainingSeconds === 'number' ? now + raw.holdRemainingSeconds * 1000 : null,
+    paidOnline: raw.paymentMethod === 'Online' && (payment?.amountPaid ?? 0) > 0,
   };
 }
 

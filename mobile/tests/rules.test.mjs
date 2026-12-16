@@ -6,6 +6,7 @@ import { canDial, countdownLabel, normalisePhone, slotKey } from '../src/utils/b
 import { toMatch } from '../src/utils/matchView.ts';
 import { isSampleEvent } from '../src/utils/sampleEvents.ts';
 import { buildSlots, hasConfirmedHours, istDateAfter } from '../src/utils/slots.ts';
+import { buildCheckoutHtml, holdCountdown, isWebUrl, parseWebEvent, resultFromStatus, safeJson } from '../src/utils/payment.ts';
 
 const turf = { openingTime: '06:00', closingTime: '09:00', slotMinutes: 60 };
 const at = (ist) => Date.parse(`${ist}+05:30`);
@@ -176,4 +177,64 @@ test('split payment: one valid, different number per teammate; shares cover the 
   assert.deepEqual(ok.members, [{ name: 'A', phone: '9123456789' }, { name: '', phone: '9876500000' }]);
   assert.equal(shareOf(1000, 3), 334);
   assert.ok(shareOf(1000, 3) * 3 >= 1000);
+});
+
+// ---- online payment (Razorpay in a WebView) ----
+const order = { orderId: 'order_AbC123', amount: 60000, currency: 'INR', keyId: 'rzp_test_abcdef123456', prefill: { name: '</script><script>alert(1)</script>', contact: '+919000012345' } };
+
+test('checkout page: options are escaped so a name cannot break out of the script, and no secret is in it', () => {
+  const html = buildCheckoutHtml(order);
+  assert.equal(html.includes('</script><script>alert(1)'), false);
+  assert.ok(html.includes('\\u003c/script>'));
+  assert.ok(html.includes('"order_id":"order_AbC123"') && html.includes('"amount":60000'));
+  assert.ok(html.includes('https://checkout.razorpay.com/v1/checkout.js'));
+  assert.equal(/secret/i.test(html.replace(/escape/g, '')), false);
+  assert.equal(safeJson({ a: '<b>' + String.fromCharCode(0x2028) }).includes('<'), false);
+});
+
+test('messages from the checkout page: only exact, well-formed ones are accepted', () => {
+  const ok = { type: 'success', orderId: 'order_AbC123', paymentId: 'pay_XyZ987', signature: 'abc' };
+  assert.deepEqual(parseWebEvent(JSON.stringify(ok)), ok);
+  assert.deepEqual(parseWebEvent(JSON.stringify({ type: 'dismissed' })), { type: 'dismissed' });
+  assert.deepEqual(parseWebEvent(JSON.stringify({ type: 'failed', description: 'Card declined' })), { type: 'failed', description: 'Card declined' });
+  for (const bad of ['not json', '{}', JSON.stringify({ type: 'success', orderId: 'x', paymentId: 'pay_1', signature: 's' }), JSON.stringify({ type: 'success', orderId: 'order_1', paymentId: 'pay_1' }),
+    JSON.stringify({ type: 'paid' }), 'null', 42, null, undefined]) assert.equal(parseWebEvent(bad), null);
+});
+
+test('only web pages load inside the payment window; bank apps open outside it', () => {
+  assert.equal(isWebUrl('https://api.razorpay.com/v1/checkout'), true);
+  assert.equal(isWebUrl('about:blank'), true);
+  for (const url of ['upi://pay?pa=x@y', 'phonepe://pay', 'intent://pay#Intent;end', 'tez://upi/pay']) assert.equal(isWebUrl(url), false);
+});
+
+test('what the SERVER says decides the result, the page never does', () => {
+  const waiting = { state: 'pending', message: 'wait' };
+  assert.deepEqual(resultFromStatus({ state: 'paid' }, waiting), { state: 'paid' });
+  assert.equal(resultFromStatus({ state: 'expired' }, waiting).state, 'expired');
+  assert.equal(resultFromStatus({ state: 'unapplied' }, waiting).state, 'unapplied');
+  assert.deepEqual(resultFromStatus({ state: 'failed', payment: { error: { description: 'Insufficient funds' } } }, waiting), { state: 'failed', message: 'Insufficient funds' });
+  assert.deepEqual(resultFromStatus({ state: 'pending' }, waiting), waiting);
+  assert.deepEqual(resultFromStatus({}, waiting), waiting, 'an unknown answer is never read as paid');
+});
+
+test('hold countdown', () => {
+  assert.equal(holdCountdown(null, 0), null);
+  assert.equal(holdCountdown(125_000, 0), '2:05');
+  assert.equal(holdCountdown(1000, 5000), '0:00');
+});
+
+test('an unpaid online booking inside its window is the app\'s Held state; paid and venue bookings are not', () => {
+  const base = { _id: 'b1', turf: 't1', bookingDate: '2027-01-05T00:00:00.000Z', startTime: '7:00 PM', endTime: '8:00 PM', totalAmount: 600, players: 1 };
+  const held = toBooking({ ...base, status: 'Pending', paymentMethod: 'Online', holdRemainingSeconds: 300, payment: { amountPending: 600, amountPaid: 0 } }, 1_000_000);
+  assert.equal(held.status, 'Held');
+  assert.equal(held.holdExpiresAt, 1_000_000 + 300_000);
+  assert.equal(held.paidOnline, false);
+  const paid = toBooking({ ...base, status: 'Confirmed', paymentMethod: 'Online', payment: { amountPending: 0, amountPaid: 600 } });
+  assert.deepEqual([paid.status, paid.holdExpiresAt, paid.paidOnline], ['Confirmed', null, true]);
+  const venue = toBooking({ ...base, status: 'Confirmed', paymentMethod: 'Venue', payment: { amountPending: 600, amountPaid: 0 } });
+  assert.deepEqual([venue.status, venue.paidOnline], ['Confirmed', false]);
+  const expired = toBooking({ ...base, status: 'Pending', paymentMethod: 'Online', holdRemainingSeconds: 0, payment: { amountPending: 600 } });
+  assert.equal(expired.status, 'Pending', 'a window that ended is not shown as held');
+  const splitShare = toBooking({ ...base, status: 'Pending', paymentMethod: 'Online', payment: { amountPending: 300, amountPaid: 300 } });
+  assert.deepEqual([splitShare.status, splitShare.paidOnline], ['Pending', true]);
 });

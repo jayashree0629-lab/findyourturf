@@ -87,6 +87,32 @@ if (free2 && oneAddon) {
   await call('PUT', `/api/bookings/${sb.json.booking?._id}/cancel-mine`, { key, body: { phone } });
 } else console.log('SKIP  no free second slot or no add-on on this test backend');
 
+// ---- online payment (needs a test backend started with the FAKE gateway: FYT_TEST_MODE=1 RAZORPAY_MOCK=1; skipped otherwise) ----
+const pcfg = await call('GET', '/api/payments/razorpay/config');
+if (pcfg.json.enabled && pcfg.json.mode === 'mock') {
+  const pdate = istDay(9);
+  const pslots = await call('GET', `/api/bookings/booked-slots?turf=${turf._id}&date=${pdate}`);
+  const pfree = buildSlots({ openingTime: turf.openingTime, closingTime: turf.closingTime, slotMinutes: turf.slotDurationMinutes }, pdate, pslots.json.bookedSlots, []).find((s) => s.state === 'free');
+  const pkey = crypto.randomBytes(32).toString('hex');
+  const pb = await call('POST', '/api/bookings', { key: pkey, body: { turf: turf._id, bookingDate: pdate, startTime: pfree.label, endTime: pfree.endLabel, players: 2, useFloodlight: false, equipment: [], addons: [], paymentMethod: 'Online', paymentPlan: 'full', splitMembers: [], contact: { name, phone, email: '' } } });
+  const pid = pb.json.booking?._id;
+  const heldView = toBooking({ ...(pb.json.booking ?? {}), holdRemainingSeconds: pb.json.booking?.holdExpiresAt ? 300 : 0, payment: { amountPending: pb.json.booking?.totalAmount, amountPaid: 0 } });
+  check('online booking is created Pending and the app shows it as Held with a window', pb.status === 201 && pb.json.booking?.status === 'Pending' && heldView.status === 'Held' && heldView.holdExpiresAt !== null, pb.status + JSON.stringify(pb.json).slice(0, 120));
+  const ord = await call('POST', '/api/payments/razorpay/order', { key: pkey, body: { bookingId: pid, phone } });
+  check('order has what the WebView needs (order id, paise amount, currency, public key id) and no secret', ord.status === 201 && /^order_/.test(ord.json.orderId) && ord.json.amount === Math.round(pb.json.booking.totalAmount * 100) && ord.json.currency === 'INR' && /^rzp_test_/.test(ord.json.keyId) && !JSON.stringify(ord.json).toLowerCase().includes('secret'), ord.status + JSON.stringify(ord.json).slice(0, 150));
+  const pay = await call('POST', '/api/payments/razorpay/_mock/pay', { body: { orderId: ord.json.orderId, outcome: 'captured' } });
+  const bad = await call('POST', '/api/payments/razorpay/verify', { key: pkey, body: { orderId: ord.json.orderId, paymentId: pay.json.id, signature: '0'.repeat(64), phone } });
+  check('verify with a wrong signature is refused', bad.status === 400 && bad.json.code === 'SIGNATURE_INVALID', bad.status);
+  const good = await call('POST', '/api/payments/razorpay/verify', { key: pkey, body: { orderId: ord.json.orderId, paymentId: pay.json.id, signature: pay.json.signature, phone } });
+  check('verify with the real signature: server says paid', good.status === 200 && good.json.state === 'paid', good.status + JSON.stringify(good.json).slice(0, 120));
+  const pm = await call('GET', `/api/bookings/mine?phone=${phone}`, { key: pkey });
+  const pmapped = (pm.json.bookings ?? []).map((b) => toBooking(b)).find((b) => b.id === pid);
+  check('"my bookings" then shows it Confirmed and paid online', pmapped?.status === 'Confirmed' && pmapped.paidOnline === true && pmapped.holdExpiresAt === null, JSON.stringify(pmapped && { s: pmapped.status, p: pmapped.paidOnline }));
+  const lines = await call('GET', `/api/payments/razorpay/booking/${pid}/payments?phone=${phone}`, { key: pkey });
+  check('payment lines for the screen: counted, with a receipt number', lines.json.payments?.[0]?.counted === true && /^FYT-/.test(lines.json.payments[0].receiptNo), lines.status);
+  await call('PUT', `/api/bookings/${pid}/cancel-mine`, { key: pkey, body: { phone } });
+} else console.log('SKIP  online payment is off or not the fake gateway on this backend');
+
 for (const list of ['live', 'upcoming', 'results']) {
   const r = await call('GET', `/api/live-matches/${list}`);
   const ok = r.status === 200 && Array.isArray(r.json.matches);
