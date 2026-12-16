@@ -24,3 +24,7 @@ Online payment / real refunds (gateway account), Google sign-in on mobile (clien
 
 ## Before release (owner steps, in `RELEASE_RUNBOOK.md`)
 Answer the GitHub/Render/Vercel questions in step 1; approve push, Render environment (NODE_ENV=production, CLIENT_ORIGINS, new JWT_SECRET and PHONE_HASH_SALT, the `fyt_app` address); merge/deploy; switch database; verify with the smoke test; later untrack `backend/.env`.
+
+## Online payments (Razorpay test mode)
+
+See RAZORPAY_SETUP.md (setup steps, rules, tests, what was not tested). Nothing was pushed or deployed. New backend env variables: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET (+ optional BOOKING_HOLD_SECONDS, BOOKING_SWEEPER_SECONDS). Before deploying, set them on Render only after the keys are test keys you intend to use.

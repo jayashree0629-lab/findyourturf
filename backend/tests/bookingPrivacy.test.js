@@ -365,8 +365,8 @@ test("wiring: bookings made through the API store only a fingerprint of the key"
     assert.doesNotMatch(source, /console\.log\([^)]*(readBookingKey|x-booking-key)/i);
 });
 
-test("wiring: the player website sends its booking key on create, look-up (two calls) and cancel", () => {
+test("wiring: the player website sends its booking key on create, look-up (two calls), cancel and the four online-payment calls", () => {
     const api = fs.readFileSync(path.join(__dirname, "..", "..", "turf", "src", "services", "api.js"), "utf8");
-    assert.equal(api.split("bookingHeaders()").length - 1, 4);
+    assert.equal(api.split("bookingHeaders()").length - 1, 8); // create, 2 look-ups, cancel + order, verify, status, payment history
     assert.match(api, /import \{ bookingHeaders \} from "\.\/bookingKey"/);
 });

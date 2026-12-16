@@ -66,3 +66,14 @@ Rotate the database password and `JWT_SECRET` (set `PHONE_HASH_SALT` first), fil
 * `npm run lint` in `admin/` (39 errors, 2 warnings) and `turf/` (22 errors + 1 warning, the same count as `origin/main`) shows old problems that were there before this work; new files are lint-clean.
 * The player site's JavaScript bundle is large (build warning).
 * The Booking collection's unique index cannot be created by the test database account; it is checked, and created by the server itself where permitted.
+
+## Online payment (Razorpay, test mode) — added 2026-12-16
+
+* Needs Razorpay TEST keys and (for interrupted-payment rescue) a public webhook address: see RAZORPAY_SETUP.md. Without keys online payment is off and everything else is unchanged.
+* The real Razorpay servers and Checkout window have not been exercised (no keys were available). First real test payment may need small field-name fixes.
+* The 10-minute payment hold did not exist in this workspace (it lives only in the older security workspace), so a hold was built here **for online bookings only**: status stays Pending with a hold time.
+  Pay-at-turf bookings still confirm immediately.
+* Money that Razorpay captured but that could not be applied (hold ended, booking cancelled) appears as "refund needed" in Admin → Payments → Online. An admin must refund it; nothing refunds automatically.
+* The player site still offers the old UPI/Card "preference" choices only when online payment is OFF.
+* Mobile uses Razorpay Checkout inside a WebView (react-native-webview, no native change). Not run on a device; UPI app hand-off inside the WebView is untested.
+* Live keys are refused on purpose. Going live needs a separate, deliberate change and Razorpay KYC.

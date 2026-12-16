@@ -67,3 +67,12 @@ Creating the Booking index with the test account; real delete paths; production 
 | Read-only smoke test on the local backend (main database, GET/OPTIONS only) | 14 / 14 |
 | Lint baseline | player 22 -> 18 errors, admin 39 -> 30 (unused imports removed; the rest are the old "setState in effect" style findings) |
 | Emulator click-through of the new checkout / notification screens | NOT done (emulator stopped answering taps) |
+
+## Razorpay online payments (2026-12-16)
+
+* Backend: 487/487 tests (476 existing + 11 new Razorpay unit tests).
+* Razorpay integration run (fake gateway, test database `findyourturf_test` only): 51/51 checks, run three times in a row (one date-collision flake fixed).
+* Player website: build OK; lint 18 errors (same as before); real browser run against the test backend: dismiss -> held countdown -> retry -> verified paid -> receipt (with a stand-in for the Razorpay window).
+* Admin website: build OK, 5/5 tests, lint 30 errors (same as before); browser run: online list, summary, details, partial refund processed.
+* Mobile: TypeScript clean, lint clean, 21 unit tests, smoke script 34/34 against the test backend, Android bundle builds. Not clicked through on the emulator.
+* Not tested: the real Razorpay API / Checkout window / webhooks (no keys).
