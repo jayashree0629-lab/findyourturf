@@ -1,5 +1,7 @@
 # Plan: make Kanishka's database the main FindYourTurf database
 
+> Published copy: the Atlas owner e-mail, the full-admin user name and the new cluster id are replaced by placeholders. The complete version is kept privately by the owner.
+
 Target (decided by the owner): Atlas `the Atlas owner account`, project `Find_Your_Turf`, `Cluster0` (host ending `<new-cluster-id>`), database `test`. The old live cluster (`<old-cluster-id>`) holds dummy data and is **not** migrated. **Nothing in this plan has been done.** Render, Atlas credentials and the live application are unchanged. Every step marked **[APPROVAL]** waits for the owner's exact "yes" for that step. No secret appears in this document; secrets are typed only into Atlas and Render by the owner.
 
 ## 1. Compatibility check (read-only, done 2026-12-16) [V]
@@ -59,3 +61,12 @@ The turf and add-on seed scripts ran on **every** start and could delete duplica
 * No automatic backups: repeat the export before every release and at least weekly.
 * Free clusters may pause after a long period without activity and have a 512 MB limit and 500 connections.
 * Moving to a paid cluster with continuous backups is the real fix when real customers arrive.
+
+## 8. Progress (2026-12-16)
+| Step | State |
+|---|---|
+| 0 Backup of the target database | **done and verified** (20 collections, 63 documents, exact match against Atlas; folder outside every project and Git folder) |
+| 1 Application user | **done**: custom role `fyt_app_role` (8 actions on `test`) and user `fyt_app` (that role only, Cluster0 only); permission probe **PASS** (`MISSING: none`, `EXTRA: none`) |
+| 2 Push the code, deploy the backend first (still on the old database) | **next, waiting for approval** |
+| 3 to 8 | not started |
+Note: `dotenv` loads the committed `backend/.env` as a fallback and never overrides real Render variables, so `MONGODB_URI` must be set explicitly in Render at step 3. Untrack `backend/.env` only after Render holds every variable.
