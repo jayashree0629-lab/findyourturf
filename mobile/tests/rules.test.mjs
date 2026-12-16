@@ -162,3 +162,18 @@ test('notifications: near bookings and live matches first, old and far things le
   assert.deepEqual(list.map((n) => n.id), ['b-today', 'm-m1', 'b-newcancel', 'e-e1']);
   assert.equal(list[0].title, 'Today: Arena');
 });
+
+import { checkSplit, shareOf } from '../src/utils/split.ts';
+
+test('split payment: one valid, different number per teammate; shares cover the total', () => {
+  const row = (phone, name = '') => ({ name, phone });
+  assert.equal(checkSplit(1, '9876543210', []).ok, false);
+  assert.equal(checkSplit(3, '9876543210', [row('9123456789')]).ok, false); // one teammate missing
+  assert.equal(checkSplit(2, '9876543210', [row('12345')]).ok, false); // not a mobile number
+  assert.equal(checkSplit(3, '9876543210', [row('9123456789'), row('+91 91234 56789')]).ok, false); // repeated
+  assert.equal(checkSplit(2, '9876543210', [row('9876543210')]).ok, false); // your own number
+  const ok = checkSplit(3, '9876543210', [row('9123456789', ' A '), row('+91 98765 00000')]);
+  assert.deepEqual(ok.members, [{ name: 'A', phone: '9123456789' }, { name: '', phone: '9876500000' }]);
+  assert.equal(shareOf(1000, 3), 334);
+  assert.ok(shareOf(1000, 3) * 3 >= 1000);
+});

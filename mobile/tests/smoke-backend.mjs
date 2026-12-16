@@ -6,6 +6,8 @@ import { toBooking, addMinutes } from '../src/utils/bookingView.ts';
 import { toMatch } from '../src/utils/matchView.ts';
 import { normalisePhone } from '../src/utils/booking.ts';
 import { buildSlots } from '../src/utils/slots.ts';
+import { addonPayload, chooseAddon, toAddon } from '../src/utils/extras.ts';
+import { buildNotifications } from '../src/utils/notifications.ts';
 
 const BASE = process.env.FYT_BASE_URL;
 const TURF = process.env.FYT_TURF;
@@ -57,6 +59,33 @@ const cancel = await call('PUT', `/api/bookings/${id}/cancel-mine`, { key, body:
 check('cancel with the key and phone works (200)', cancel.status === 200 && typeof cancel.json.message === 'string', cancel.status + JSON.stringify(cancel.json).slice(0, 100));
 const after = await call('GET', `/api/bookings/mine?phone=${phone}`, { key });
 check('the booking now shows as Cancelled', (after.json.bookings ?? []).some((b) => b._id === id && b.status === 'Cancelled'));
+
+// ---- add-ons, coupon check and split payment (the same requests the checkout screen sends) ----
+const addonList = await call('GET', '/api/addons?turfSports=' + encodeURIComponent((turf.sports ?? []).join(',')));
+const addons = (Array.isArray(addonList.json) ? addonList.json : []).map((r) => toAddon(r)).filter(Boolean);
+check('add-on list answers an array the app can read', addonList.status === 200 && Array.isArray(addonList.json));
+const date2 = istDay(6);
+const slots2 = await call('GET', `/api/bookings/booked-slots?turf=${turf._id}&date=${date2}`);
+const free2 = buildSlots({ openingTime: turf.openingTime, closingTime: turf.closingTime, slotMinutes: turf.slotDurationMinutes }, date2, slots2.json.bookedSlots, []).find((s) => s.state === 'free');
+const oneAddon = addons.find((a) => a.type !== 'equipment') ?? addons[0];
+if (free2 && oneAddon) {
+  const sel = addonPayload(chooseAddon({}, oneAddon, addons));
+  const q2 = await call('POST', '/api/bookings/quote', { body: { turf: turf._id, date: date2, startTime: free2.label, players: 3, useFloodlight: false, equipment: [], addons: sel } });
+  check('quote with an add-on includes addonsAmount and the larger total', q2.status === 200 && q2.json.addonsAmount === oneAddon.price && q2.json.totalAmount >= q2.json.baseAmount + oneAddon.price, q2.status + JSON.stringify(q2.json).slice(0, 120));
+  const bad = await call('POST', '/api/coupons/validate', { body: { code: 'NOT-A-REAL-CODE', phone, subtotal: q2.json.totalAmount } });
+  check('an unknown coupon is refused with a message the app can show', bad.status === 400 && typeof bad.json.message === 'string', bad.status);
+  const mate = [{ name: 'Mate A', phone: '9' + String(crypto.randomInt(0, 1e9)).padStart(9, '0').slice(0, 9) }, { name: '', phone: '8' + String(crypto.randomInt(0, 1e9)).padStart(9, '0').slice(0, 9) }];
+  const wrong = await call('POST', '/api/bookings', { key, body: { turf: turf._id, bookingDate: date2, startTime: free2.label, endTime: free2.endLabel, players: 3, useFloodlight: false, equipment: [], addons: sel, paymentMethod: 'Venue', paymentPlan: 'split', splitMembers: mate.slice(0, 1), contact: { name, phone, email: '' } } });
+  check('split with a teammate missing is refused (400)', wrong.status === 400, wrong.status);
+  const sb = await call('POST', '/api/bookings', { key, body: { turf: turf._id, bookingDate: date2, startTime: free2.label, endTime: free2.endLabel, players: 3, useFloodlight: false, equipment: [], addons: sel, paymentMethod: 'Venue', paymentPlan: 'split', splitMembers: mate, contact: { name, phone, email: '' } } });
+  check('split booking with add-on is created and waits for the shares (Pending)', sb.status === 201 && sb.json.booking?.status === 'Pending' && sb.json.booking?.paymentPlan === 'split', sb.status + JSON.stringify(sb.json).slice(0, 150));
+  const mine2 = await call('GET', `/api/bookings/mine?phone=${phone}`, { key });
+  const m2 = (mine2.json.bookings ?? []).map((b) => toBooking(b)).find((b) => b.id === sb.json.booking?._id);
+  check('"my bookings" maps the add-on lines and the split shares', Boolean(m2) && m2.addons.length === 1 && m2.addons[0].lineTotal === oneAddon.price && m2.split?.members.length === 2 && m2.split.share === Math.ceil(m2.totalAmount / 3), JSON.stringify(m2 && { a: m2.addons, s: m2.split }).slice(0, 200));
+  const n = buildNotifications({ bookings: m2 ? [m2] : [], matches: [], events: [] }, Date.now());
+  check('the notification list can be built from that booking without error', Array.isArray(n));
+  await call('PUT', `/api/bookings/${sb.json.booking?._id}/cancel-mine`, { key, body: { phone } });
+} else console.log('SKIP  no free second slot or no add-on on this test backend');
 
 for (const list of ['live', 'upcoming', 'results']) {
   const r = await call('GET', `/api/live-matches/${list}`);

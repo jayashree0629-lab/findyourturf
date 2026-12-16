@@ -20,6 +20,7 @@ export type Booking = {
   couponCode: string;
   discountAmount: number;
   addons: { name: string; quantity: number; lineTotal: number }[];
+  split: { share: number; members: { name: string; phone: string; paid: boolean; claimed: boolean }[] } | null;
   amountDue: number; // still to be paid at the turf (0 for older bookings whose payment was never verified)
   refundDue: number; // money the venue still holds for a cancelled booking
   paymentStatus: string; // the server's word: Unpaid, Partially paid, Paid, Refund due ...
@@ -41,6 +42,9 @@ export type RawBooking = {
   couponCode?: string;
   discountAmount?: number;
   addons?: { serviceName?: string; quantity?: number; lineTotal?: number }[];
+  paymentPlan?: string;
+  perPersonAmount?: number;
+  splitMembers?: { name?: string; phone?: string; paid?: boolean; claimedAt?: string | null }[];
   payment?: { amountPending?: number; verified?: boolean; refundDue?: number; paymentStatus?: string };
   isPast?: boolean;
   canCancel?: boolean;
@@ -70,6 +74,18 @@ export function toBooking(raw: RawBooking, now = Date.now()): Booking {
     discountAmount: raw.discountAmount ?? 0,
     addons: (raw.addons ?? []).map((a) => ({ name: a.serviceName || 'Add-on', quantity: a.quantity ?? 1, lineTotal: a.lineTotal ?? 0 })),
     // Older bookings have no verified payment trail, so no "amount due" is claimed for them.
+    split:
+      raw.paymentPlan === 'split'
+        ? {
+            share: raw.perPersonAmount ?? 0,
+            members: (raw.splitMembers ?? []).map((m) => ({
+              name: m.name ?? '',
+              phone: m.phone ?? '',
+              paid: Boolean(m.paid),
+              claimed: Boolean(m.claimedAt),
+            })),
+          }
+        : null,
     amountDue: payment && payment.verified !== false ? (payment.amountPending ?? 0) : 0,
     refundDue: payment?.refundDue ?? 0,
     paymentStatus: payment?.paymentStatus ?? '',

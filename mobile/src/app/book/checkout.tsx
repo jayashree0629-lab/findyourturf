@@ -18,6 +18,7 @@ import { ApiError } from '@/services/http';
 import { colors, spacing } from '@/theme';
 import { formatDay, normalisePhone, rupees } from '@/utils/booking';
 import { actionMessage } from '@/utils/describeError';
+import { checkSplit, shareOf, type SplitMember } from '@/utils/split';
 import {
   ADDON_TYPE_LABEL,
   type AddonSelection,
@@ -45,6 +46,8 @@ export default function CheckoutScreen() {
   const [codeInput, setCodeInput] = useState('');
   const [coupon, setCoupon] = useState<Discount | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
+  const [splitOn, setSplitOn] = useState(false);
+  const [teammates, setTeammates] = useState<SplitMember[]>([]);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Partial<Contact>>({});
   const [showErrors, setShowErrors] = useState(false);
@@ -66,6 +69,7 @@ export default function CheckoutScreen() {
   const quote = useQuery({ queryKey: ['quote', choice], queryFn: () => fetchQuote(choice), staleTime: 0 });
 
   const phone = normalisePhone(contact.phone);
+  const splitCheck = splitOn ? checkSplit(players, phone, teammates) : null;
 
   const myCoupons = useQuery({
     queryKey: ['my-coupons', phone],
@@ -122,11 +126,12 @@ export default function CheckoutScreen() {
     setShowErrors(true);
     setFailure(null);
     if (nameError || !phone || sending) return;
+    if (splitCheck && !splitCheck.ok) return;
     setSending(true);
     const details = { name: contact.name.trim(), phone, email: contact.email.trim() };
     try {
       await save(details);
-      const booking = await createBooking({ ...choice, couponCode: coupon?.code }, details);
+      const booking = await createBooking({ ...choice, couponCode: coupon?.code, split: splitCheck?.ok ? splitCheck.members : undefined }, details);
       finish(booking.id);
     } catch (error) {
       // The reply may have been lost after the server saved the booking: look before giving up.
@@ -286,6 +291,33 @@ export default function CheckoutScreen() {
             autoComplete="email"
           />
         </View>
+      ) : null}
+
+      {players > 1 ? (
+        <>
+          <SectionHeader title="Split the cost" subtitle="Each teammate's share is recorded by the venue when they pay." />
+          <Card style={styles.gap}>
+            <Chip label={splitOn ? `Splitting: ${rupees(shareOf(payable, players))} each` : 'Split with teammates'} selected={splitOn} onPress={() => setSplitOn(!splitOn)} />
+            {splitOn
+              ? Array.from({ length: players - 1 }, (_, i) => (
+                  <View key={i} style={styles.form}>
+                    <Field
+                      label={`Teammate ${i + 1} name (optional)`}
+                      value={teammates[i]?.name ?? ''}
+                      onChangeText={(name) => setTeammates((t) => Object.assign([], t, { [i]: { name, phone: t[i]?.phone ?? '' } }))}
+                    />
+                    <Field
+                      label={`Teammate ${i + 1} mobile number`}
+                      value={teammates[i]?.phone ?? ''}
+                      onChangeText={(value) => setTeammates((t) => Object.assign([], t, { [i]: { name: t[i]?.name ?? '', phone: value } }))}
+                      keyboardType="phone-pad"
+                    />
+                  </View>
+                ))
+              : null}
+            {showErrors && splitCheck && !splitCheck.ok ? <Notice tone="danger" message={splitCheck.message} /> : null}
+          </Card>
+        </>
       ) : null}
 
       <SectionHeader title="Coupon" />

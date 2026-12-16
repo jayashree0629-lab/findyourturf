@@ -26,6 +26,8 @@ export type BookingChoice = {
   equipment: string[];
   addons?: AddonSelection;
   couponCode?: string;
+  // Teammates to split the cost with; empty or missing = one person pays everything.
+  split?: { name: string; phone: string }[];
 };
 
 export type Quote = {
@@ -61,8 +63,8 @@ const bookingBody = (c: BookingChoice, contact: Contact) => ({
   addons: addonPayload(c.addons ?? {}),
   ...(c.couponCode ? { couponCode: c.couponCode } : {}),
   paymentMethod: 'Venue', // pay at the turf; only an admin can record real money
-  paymentPlan: 'full',
-  splitMembers: [],
+  paymentPlan: c.split && c.split.length > 0 ? 'split' : 'full',
+  splitMembers: c.split ?? [],
   contact,
 });
 

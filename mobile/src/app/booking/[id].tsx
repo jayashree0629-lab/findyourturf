@@ -107,6 +107,21 @@ export default function BookingScreen() {
             Add-ons: {booking.addons.map((a) => `${a.name}${a.quantity > 1 ? ` ×${a.quantity}` : ''}`).join(', ')}
           </AppText>
         ) : null}
+        {booking.split ? (
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="bodyStrong">Split: {rupees(booking.split.share)} each</AppText>
+            {booking.split.members.map((m) => (
+              <AppText key={m.phone} variant="body" color={m.paid ? colors.success : colors.textSecondary}>
+                {m.name || m.phone} · {m.paid ? 'paid' : m.claimed ? 'says paid, venue will confirm' : 'not paid yet'}
+              </AppText>
+            ))}
+            {booking.status === 'Pending' ? (
+              <AppText variant="caption" color={colors.textMuted}>
+                The booking is confirmed once everyone has paid and the venue has recorded it.
+              </AppText>
+            ) : null}
+          </View>
+        ) : null}
         {booking.discountAmount > 0 ? (
           <AppText variant="body" color={colors.success}>
             Coupon {booking.couponCode} saved you {rupees(booking.discountAmount)}.
