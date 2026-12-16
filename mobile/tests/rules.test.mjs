@@ -238,3 +238,30 @@ test('an unpaid online booking inside its window is the app\'s Held state; paid 
   const splitShare = toBooking({ ...base, status: 'Pending', paymentMethod: 'Online', payment: { amountPending: 300, amountPaid: 300 } });
   assert.deepEqual([splitShare.status, splitShare.paidOnline], ['Pending', true]);
 });
+
+import { codeProblem, googleAvailable, isSixDigits, NO_AUTH_OPTIONS, readAuthConfig } from '../src/utils/authFlow.ts';
+
+test('sign-in options: anything the server does not clearly switch on is off', () => {
+  assert.deepEqual(readAuthConfig(null), NO_AUTH_OPTIONS);
+  assert.deepEqual(readAuthConfig('x'), NO_AUTH_OPTIONS);
+  assert.deepEqual(readAuthConfig({ googleEnabled: 'yes', otpEnabled: 1 }), NO_AUTH_OPTIONS);
+  assert.deepEqual(readAuthConfig({ googleEnabled: true, otpEnabled: true, otpRequired: true }), { googleEnabled: true, otpEnabled: true, otpRequired: true });
+});
+
+test('the Google button needs the server AND a client id for this platform', () => {
+  const on = { googleEnabled: true, otpEnabled: false, otpRequired: false };
+  assert.equal(googleAvailable(on, 'android', { android: 'a.apps.googleusercontent.com' }), true);
+  assert.equal(googleAvailable(on, 'android', { ios: 'i' }), false);
+  assert.equal(googleAvailable(on, 'ios', { ios: 'i' }), true);
+  assert.equal(googleAvailable(on, 'web', { web: 'w' }), true);
+  assert.equal(googleAvailable(on, 'android', {}), false);
+  assert.equal(googleAvailable(NO_AUTH_OPTIONS, 'android', { android: 'a' }), false);
+});
+
+test('one-time code wording: a short wait is spelled out, everything else uses the server sentence', () => {
+  assert.equal(codeProblem('OTP_WAIT', 12, 'server text'), 'Please wait 12 seconds before asking for another code.');
+  assert.equal(codeProblem('OTP_WAIT', 3000, 'server text'), 'server text');
+  assert.equal(codeProblem('OTP_INVALID', undefined, 'wrong code'), 'wrong code');
+  assert.equal(isSixDigits('123456'), true);
+  for (const bad of ['12345', '1234567', 'abcdef', '12 456', '']) assert.equal(isSixDigits(bad), false);
+});

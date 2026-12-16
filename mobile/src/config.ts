@@ -18,3 +18,10 @@ export const REQUEST_TIMEOUT_MS = 60_000;
 
 // If the first load is still waiting after this long, show the "server is waking up" message.
 export const SLOW_RESPONSE_MS = 5_000;
+
+// Google sign-in client ids (public by design: they identify the app, they are not secrets). Created in Google Cloud Console;
+// see docs/release/AUTH_AND_EMAIL_SETUP.md. With none set, the "Continue with Google" button is simply not shown.
+// Written with dot notation so Expo can inline them.
+export const GOOGLE_ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || '';
+export const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '';
+export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '';
