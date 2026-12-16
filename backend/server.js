@@ -4,11 +4,12 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 const express = require("express");
 const cors = require("cors");
-const dotenv = require("dotenv");
+const { loadEnvFiles } = require("./utils/loadEnv");
 const http = require("http");
 const { Server } = require("socket.io");
 
-dotenv.config();
+// backend/.env.local (your machine, git-ignored) first, then the committed backend/.env; real environment variables always win.
+loadEnvFiles(__dirname);
 
 const { securityHeaders } = require("./utils/securityHeaders");
 const { redactPath } = require("./utils/logRedact");
