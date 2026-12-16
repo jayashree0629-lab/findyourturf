@@ -77,3 +77,12 @@ Rotate the database password and `JWT_SECRET` (set `PHONE_HASH_SALT` first), fil
 * The player site still offers the old UPI/Card "preference" choices only when online payment is OFF.
 * Mobile uses Razorpay Checkout inside a WebView (react-native-webview, no native change). Not run on a device; UPI app hand-off inside the WebView is untested.
 * Live keys are refused on purpose. Going live needs a separate, deliberate change and Razorpay KYC.
+
+## Google sign-in, one-time codes, e-mail — added 2026-12-16
+* All three are **off until credentials are added** — see AUTH_AND_EMAIL_SETUP.md. You must obtain: Google OAuth client ids (web, Android, optionally iOS), an SMS provider account (MSG91 or Twilio, with India DLT approval), an e-mail provider account (Resend or Brevo) with a verified sender.
+* Never run against the real Google, SMS or e-mail services: only fake providers and a locally generated Google key were used in tests. First real use may need small adjustments (for example the MSG91 template or the Android SHA-1).
+* Google sign-in does not run inside Expo Go; it needs a development or store build. Not run on a device or emulator (no client id exists).
+* Until `PLAYER_OTP_REQUIRED=true` with a working SMS provider, anyone who knows a player's number can still sign in with it (as before).
+* Existing mobile-number accounts can link Google only after proving the number with a code; with no SMS provider that linking is refused.
+* Only players with an e-mail on the booking get e-mails. E-mails that fail for a temporary reason are retried by the running server (timer); if the server is asleep (free Render plan) they go out after it wakes.
+* Admin password reset by e-mail needs the e-mail provider and ADMIN_SITE_URL; otherwise an owner issues a temporary password as before.

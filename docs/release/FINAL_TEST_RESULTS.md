@@ -76,3 +76,10 @@ Creating the Booking index with the test account; real delete paths; production 
 * Admin website: build OK, 5/5 tests, lint 30 errors (same as before); browser run: online list, summary, details, partial refund processed.
 * Mobile: TypeScript clean, lint clean, 21 unit tests, smoke script 34/34 against the test backend, Android bundle builds. Not clicked through on the emulator.
 * Not tested: the real Razorpay API / Checkout window / webhooks (no keys).
+
+## Google sign-in, one-time codes, e-mail (2026-12-16)
+* Backend: 519/519 tests (487 before + 32 new: Google token checks 10, one-time codes / SMS adapter 14, e-mail 8).
+* Real-database run (fake SMS + fake e-mail + locally generated Google key, test database `findyourturf_test` only): 57/57 checks with codes optional, 37/37 with codes required. Covers wrong audience / issuer / expiry / signature / unverified e-mail, account linking and takeover attempts, code limits, no account leak, admin sign-in regression, admin e-mail reset, booking / payment / cancel e-mails sent once, provider outage, no address.
+* Mobile smoke against the test backend with nothing configured: 34/34. Mobile: tsc clean, `expo lint` clean, 24/24 unit tests, Android bundle builds.
+* Player website: build OK, lint 18 errors (unchanged); browser run of the code step (wrong code refused, right code signs in). Admin: build OK, 5/5 tests, lint 30 errors (unchanged); browser run of "Forgot your password?" (honest "not switched on" message) and the reset page.
+* Not tested: real Google, real SMS, real e-mail delivery, Google button inside the app (needs a client id and a build).

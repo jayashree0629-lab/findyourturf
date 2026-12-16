@@ -28,3 +28,6 @@ Answer the GitHub/Render/Vercel questions in step 1; approve push, Render enviro
 ## Online payments (Razorpay test mode)
 
 See RAZORPAY_SETUP.md (setup steps, rules, tests, what was not tested). Nothing was pushed or deployed. New backend env variables: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET (+ optional BOOKING_HOLD_SECONDS, BOOKING_SWEEPER_SECONDS). Before deploying, set them on Render only after the keys are test keys you intend to use.
+
+## Google sign-in, one-time codes, e-mail (2026-12-16)
+Code is complete and tested with fake providers; it stays off until you add credentials. Follow AUTH_AND_EMAIL_SETUP.md (what to get from Google, an SMS provider and an e-mail provider, which setting goes where, how to check).
