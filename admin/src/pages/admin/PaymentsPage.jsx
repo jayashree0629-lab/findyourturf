@@ -5,6 +5,7 @@ import { LoadState, Pager, Tabs, DateRange } from "../../components/admin/kit";
 import { useLoad, rupees, istDay, bookingRef, METHODS } from "../../components/admin/helpers";
 import { adminNavigate } from "../../components/admin/navigation";
 import { useAdminSession } from "../../services/adminSession";
+import OnlinePayments from "./OnlinePaymentsPanel";
 import { listPayments, paymentTotals, refundsDue, paymentClaims, unverifiedBookings, reconcileLedger } from "../../services/adminApi";
 
 const OpenBooking = ({ id }) => (
@@ -213,6 +214,7 @@ export default function PaymentsPage() {
   const { can } = useAdminSession();
   const tabs = [
     { id: "history", label: can("finance.view") ? "History" : "My entries" },
+    { id: "online", label: "Online (Razorpay)" },
     can("finance.view") && { id: "totals", label: "Totals" },
     can("payments.refund") && { id: "refunds", label: "Refunds due" },
     { id: "claims", label: "Waiting claims" },
@@ -225,6 +227,7 @@ export default function PaymentsPage() {
       <PageHeader title="Payments & refunds" subtitle="Every payment and refund an admin has recorded. Money counts only when it is recorded here or on the booking." />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === "history" && <History staff={!can("finance.view")} />}
+      {tab === "online" && <OnlinePayments />}
       {tab === "totals" && <Totals />}
       {tab === "refunds" && <RefundsDue />}
       {tab === "claims" && <Claims />}

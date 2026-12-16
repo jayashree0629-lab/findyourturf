@@ -127,6 +127,14 @@ export const paymentClaims = (p) => get("/api/admin/payments/claims", p);
 export const unverifiedBookings = (p) => get("/api/admin/payments/unverified", p);
 export const reconcileLedger = () => get("/api/admin/payments/reconcile");
 
+// ---- online payments (Razorpay, test mode): list, details, refunds, "check with Razorpay"
+export const listOnlinePayments = (p) => get("/api/admin/online-payments", p);
+export const onlinePaymentSummary = () => get("/api/admin/online-payments/summary");
+export const getOnlinePayment = (paymentId) => get(`/api/admin/online-payments/${paymentId}`);
+export const refundOnlinePayment = (paymentId, body) => post(`/api/admin/online-payments/${paymentId}/refund`, { ...body, requestId: body.requestId || newRequestId() });
+export const syncOnlineRefund = (paymentId, refundId) => post(`/api/admin/online-payments/${paymentId}/refunds/${refundId}/sync`, {});
+export const reconcileOnlineOrder = (orderId) => post(`/api/admin/online-payments/orders/${orderId}/reconcile`, {});
+
 // ---- add-on orders
 export const listAddonOrders = (p) => get("/api/admin/addon-orders", p);
 export const getAddonOrder = (id) => get(`/api/admin/addon-orders/${id}`);
