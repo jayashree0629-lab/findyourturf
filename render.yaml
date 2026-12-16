@@ -7,6 +7,10 @@ services:
     startCommand: npm start
     healthCheckPath: /
     envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PHONE_HASH_SALT
+        sync: false
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET

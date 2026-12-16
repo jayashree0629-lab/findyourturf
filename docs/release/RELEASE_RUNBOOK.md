@@ -83,6 +83,16 @@ Run it once per secret, paste, then run again for the next one.
 | `PHONE_HASH_SALT` | new random value, set **once**, never changed again (the new database holds no player records yet, so nothing is orphaned) |
 Remove `MONGODB_USERNAME` / `MONGODB_PASSWORD` if they exist. Saving redeploys the backend.
 
+### Optional integrations - leave ALL of these unset until you have the credentials and say so
+Names only (set in Render > Environment, values never in Git). Without them each feature stays off and says so on screen. Details: `AUTH_AND_EMAIL_SETUP.md`, `RAZORPAY_SETUP.md`.
+| Feature | Render variables | Site / app variables |
+|---|---|---|
+| Google sign-in | `GOOGLE_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID` | Player site (Vercel): `VITE_GOOGLE_CLIENT_ID`; app: `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` |
+| Text-message codes | `SMS_PROVIDER` + `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` **or** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`; later `PLAYER_OTP_REQUIRED=true` | none |
+| E-mail | `EMAIL_PROVIDER`, `RESEND_API_KEY` **or** `BREVO_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `ADMIN_SITE_URL` | none |
+| Razorpay (test keys only) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | none |
+Never set `SMS_PROVIDER=mock`, `EMAIL_PROVIDER=mock`, `RAZORPAY_MOCK` or `FYT_TEST_MODE` on Render: the server refuses them in production.
+
 ## Step 8 - production verification - **me, read-only**
 1. `smokeReadOnly.js` as in step 5 (all checks pass).
 2. Public turf list shows Kanishka's venues (23 expected) instead of the old 33.
