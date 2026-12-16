@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { PlayCircle, CalendarDays, MapPin, Trophy, Radio, ArrowRight, Clock } from "lucide-react";
+import { PlayCircle, CalendarDays, MapPin, Trophy, Radio } from "lucide-react";
 import { socket } from "../services/socket";
 import Navbar from "../components/Navbar";
 import BottomNav from "../components/BottomNav";

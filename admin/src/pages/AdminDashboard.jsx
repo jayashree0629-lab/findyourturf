@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../components/layout/AdminLayout";
-import StatCard from "../components/common/StatCard";
 import Badge from "../components/common/Badge";
 import EmptyState from "../components/common/EmptyState";
-import { SkeletonCard, SkeletonTable } from "../components/common/Skeleton";
+import { SkeletonCard } from "../components/common/Skeleton";
 import Modal from "../components/common/Modal";
 import LiveMatches from "./LiveMatches";
 import TurfManagement from "./TurfManagement";
@@ -32,15 +31,9 @@ import {
   IconAlertCircle,
   IconMapPin,
   IconClock,
-  IconCricket,
-  IconFootball,
   IconSparkles,
   IconMedal,
   IconCrown,
-  IconRefresh,
-  IconArrowLeft,
-  IconEye,
-  IconShield,
 } from "../components/common/Icons";
 import {
   getEvents,

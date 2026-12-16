@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Bell, Trophy, PlayCircle, CalendarDays, Radio, CheckCircle, ChevronRight } from "lucide-react";
+import { ArrowLeft, Trophy, CalendarDays, Radio, ChevronRight } from "lucide-react";
 import { getEvents, getMatchResults, getLiveMatches } from "../services/api";
 import { markNotificationsSeen } from "../services/profile";
 import Navbar from "../components/Navbar";

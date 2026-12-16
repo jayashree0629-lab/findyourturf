@@ -55,3 +55,15 @@ Legend: **[A]** automated unit/integration test (no database); **[R]** real test
 
 ## 5. Not possible without production access or outside services
 Creating the Booking index with the test account; real delete paths; production CORS / `TRUST_PROXY_HOPS`; Render/Vercel/Atlas settings; backups and restore; Google OAuth with a real token; SMS one-time codes; payment gateway; store build.
+
+## Final completion pass (mobile features, config, lint)
+| Check | Result |
+|---|---|
+| Backend `npm test` (database access blocked) | 476 / 476 |
+| Admin tests + build / player build | 5/5, builds OK |
+| Mobile type check, lint, unit tests | OK, OK, 15/15 |
+| Mobile Android production bundle (`expo export`) | OK |
+| `mobile/tests/smoke-backend.mjs` on the local TEST backend (add-ons, coupon refusal, split, notifications) | 28 / 28 |
+| Read-only smoke test on the local backend (main database, GET/OPTIONS only) | 14 / 14 |
+| Lint baseline | player 22 -> 18 errors, admin 39 -> 30 (unused imports removed; the rest are the old "setState in effect" style findings) |
+| Emulator click-through of the new checkout / notification screens | NOT done (emulator stopped answering taps) |

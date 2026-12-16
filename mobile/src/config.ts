@@ -4,7 +4,11 @@
 // mobile/.env.local containing:   EXPO_PUBLIC_API_URL=http://192.168.x.x:5000
 // No code change is needed. Never put secrets in EXPO_PUBLIC_ variables: the app is public.
 
-const DEFAULT_API_URL = 'https://findyourturf-307m.onrender.com';
+// Release builds (the store app) default to the live server. A development run (Metro, `__DEV__`) must NEVER fall back
+// to it silently: with no EXPO_PUBLIC_API_URL it talks to the backend on this computer (10.0.2.2 is the computer, as seen
+// from the Android emulator; on a real phone set EXPO_PUBLIC_API_URL to the computer's address).
+const LIVE_API_URL = 'https://findyourturf-307m.onrender.com';
+const DEFAULT_API_URL = __DEV__ ? 'http://10.0.2.2:5000' : LIVE_API_URL;
 
 // Must be written as process.env.EXPO_PUBLIC_API_URL (dot notation) so Expo can inline it.
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
