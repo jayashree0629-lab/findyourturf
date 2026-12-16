@@ -31,7 +31,7 @@ Everything below is **true today** and is deliberately left as is, or needs an o
 1. Roles are fixed (owner, manager, staff); no custom roles.
 2. The activity log is Owner-only, kept 12 months, append-only **in code**. A database user that can edit the collection can still change it (use a restricted database role for real tamper-resistance).
 3. Sign-in locks are stored per account and per address; address detection depends on `TRUST_PROXY_HOPS` being right on Render.
-4. The admin site (`admin/`) now uses the P1-P4 endpoints (see `ADMIN_UI_INTEGRATION_STATUS.md`). Clicked through in a browser as **Owner** and **Staff** against the local test backend; **Manager** was not clicked through. Hiding the Add-ons / Coupons "manage" buttons for Staff is not done in the screens (the server already refuses Staff with 403).
+4. The admin Settings page used to show fixed labels ("v2.4 SaaS Production", "Active & Connected"); it now shows the real server address, the real socket state and whether the server is local or remote (fixed in the final pass). The admin site (`admin/`) now uses the P1-P4 endpoints (see `ADMIN_UI_INTEGRATION_STATUS.md`). Clicked through in a browser as **Owner** and **Staff** against the local test backend; **Manager** was not clicked through. Hiding the Add-ons / Coupons "manage" buttons for Staff is not done in the screens (the server already refuses Staff with 403).
 5. No bulk actions.
 
 ## 5. Live Matches
@@ -62,6 +62,6 @@ Built (sign-in by mobile number, booking, My bookings and cancel, profile, Live 
 Rotate the database password and `JWT_SECRET` (set `PHONE_HASH_SALT` first), fill Render's environment, stop tracking `backend/.env`, decide on rewriting Git history, check Atlas network access and backups.
 
 ## 10. Small known items
-* `npm run lint` in `admin/` (39 errors, 2 warnings) and `turf/` (2 errors) shows old problems that were there before this work; new files are lint-clean.
+* `npm run lint` in `admin/` (39 errors, 2 warnings) and `turf/` (22 errors + 1 warning, the same count as `origin/main`) shows old problems that were there before this work; new files are lint-clean.
 * The player site's JavaScript bundle is large (build warning).
 * The Booking collection's unique index cannot be created by the test database account; it is checked, and created by the server itself where permitted.

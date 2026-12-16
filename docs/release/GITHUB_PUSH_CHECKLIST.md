@@ -1,5 +1,7 @@
 # GitHub push checklist (nothing has been pushed)
 
+> **Superseded by `RELEASE_RUNBOOK.md`** (exact push command and approval gates). The checks below are still valid.
+
 **Rules in force:** this branch (`p0-security-prep`) has its push address disabled (`DISABLED_NO_PUSH`). Push only to the owner's repository `jayashree0629-lab/findyourturf`, never to anyone else's. No pull, merge, force-push, reset or history rewrite without the owner's written approval.
 
 ## Before the owner approves a push

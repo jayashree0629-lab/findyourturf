@@ -1,5 +1,7 @@
 # Recommended deployment order and rollback plan
 
+> **Superseded for the order of steps by `RELEASE_RUNBOOK.md`** (the database is now Kanishka's existing one, with its own application user). The rollback table below is still valid.
+
 **Nothing has been deployed or pushed.** The branch `p0-security-prep` exists only on this computer; its push address is disabled on purpose. This plan is for the owner to approve first.
 
 ## 0. Before anything (owner)

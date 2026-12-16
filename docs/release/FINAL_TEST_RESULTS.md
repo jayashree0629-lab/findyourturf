@@ -1,4 +1,6 @@
-# Final test results (2026-12-16)
+# Final test results (2026-12-16, refreshed after the final pass)
+
+**Final pass (later the same day):** backend `npm test` **470 / 470** (466 + 4 for the new read-only smoke-test script); admin tests 5/5 (3 new for the real backend/environment display); mobile tsc, eslint, 9 tests, production Android bundle and `expo-doctor` 21/21 all pass; admin and player site builds pass. Lint on the player site is **22 errors + 1 warning, exactly the same as on `origin/main`** (measured on a copy of `main`; the "2 errors" figure below was wrong). `npm audit` (production dependencies): backend 0, admin 0, player site 0, mobile 6 (16 before the safe fixes; the rest need a breaking Expo change). The sections below are the earlier run.
 
 Only results that **ran and passed** are marked passed. Test database = `findyourturf_test` through guarded launchers; **nothing was run against production**. The test database account cannot delete, list collections or create indexes, so those paths are listed as "not tested".
 
@@ -7,7 +9,7 @@ Legend: **[A]** automated unit/integration test (no database); **[R]** real test
 ## 1. Backend
 | Check | Level | Result |
 |---|---|---|
-| `npm test` (backend) | [A]/[S] | **464 / 464 passed** |
+| `npm test` (backend) | [A]/[S] | **464 / 464 passed** (earlier run; 470 / 470 in the final pass above) |
 | Registrations (open, full, waiting list, duplicates, deadline, status lookup) | [R] | 41/41 + orchestrator 13/13 |
 | P1 admin roles & sign-in rules | [R] | 48/48 |
 | P2 payments, refunds, ledger | [R] | 44/44 |
@@ -35,7 +37,7 @@ Legend: **[A]** automated unit/integration test (no database); **[R]** real test
 | Check | Level | Result |
 |---|---|---|
 | `npx vite build` | [C] | passed (chunk-size warning only) |
-| `npm run lint` | [C] | 2 old errors remain (`App.jsx`, `TournamentsPage.jsx`); new/changed files clean except one old "fast refresh" note in `TurfCard.jsx` |
+| `npm run lint` | [C] | 22 errors + 1 warning, **identical to `origin/main`** (old code: set-state-in-effect, unused variables); no new problems from this work |
 | Register for a tournament, see status, duplicate refused, closed event refused | [B] | passed |
 | Book with add-on, confirmation wording, My Bookings, cancel | [B] | passed |
 | Live Matches lists (live empty state, upcoming, results) | [B] | passed |
