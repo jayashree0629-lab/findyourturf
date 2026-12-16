@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { loginAdmin } from "../services/auth";
+import { loginAdmin, requestPasswordReset } from "../services/auth";
 import { IconEye, IconEyeOff, IconAlertCircle, IconArrowLeft, IconShield } from "../components/common/Icons";
 import SmartImage from "../components/common/SmartImage";
 
@@ -13,6 +13,22 @@ export default function AdminLogin({ onSuccess }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  async function handleForgot(e) {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    setLoading(true);
+    try {
+      setNotice(await requestPasswordReset(email));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -76,6 +92,26 @@ export default function AdminLogin({ onSuccess }) {
             </div>
           )}
 
+          {notice && (
+            <div className="alert-banner success" style={{ margin: "0 0 20px" }}>
+              <span>{notice}</span>
+            </div>
+          )}
+
+          {forgot ? (
+          <form className="auth-form" onSubmit={handleForgot}>
+            <div className="form-group">
+              <label className="form-label">Admin Email</label>
+              <input type="email" className="auth-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@turfhub.com" autoComplete="email" required />
+            </div>
+            <button type="submit" className="auth-submit-btn" disabled={loading}>
+              {loading ? "Sending..." : "E-mail me a reset link"}
+            </button>
+            <button type="button" className="auth-back-link" style={{ background: "none", border: 0, cursor: "pointer" }} onClick={() => { setForgot(false); setNotice(""); setError(""); }}>
+              <span>Back to sign in</span>
+            </button>
+          </form>
+          ) : (
           <form className="auth-form" onSubmit={handleSubmit}>
             <div className="form-group">
               <label className="form-label">
@@ -125,7 +161,11 @@ export default function AdminLogin({ onSuccess }) {
             >
               {loading ? "Authenticating..." : "Sign In to Admin Portal"}
             </button>
+            <button type="button" className="auth-back-link" style={{ background: "none", border: 0, cursor: "pointer" }} onClick={() => { setForgot(true); setError(""); }}>
+              <span>Forgot your password?</span>
+            </button>
           </form>
+          )}
 
           <a
             className="auth-back-link"

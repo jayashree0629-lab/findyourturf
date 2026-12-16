@@ -6,6 +6,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 import TournamentManagement from "./pages/TournamentManagement";
 import LiveScoringConsole from "./pages/LiveScoringConsole";
 import AdminLogin from "./pages/AdminLogin";
+import ResetPassword from "./pages/ResetPassword";
 import OwnerPortal from "./pages/OwnerPortal";
 import ChangePasswordScreen from "./components/admin/ChangePasswordScreen";
 import { getAdmin, isAdminAuthenticated } from "./services/auth";
@@ -36,6 +37,15 @@ function App() {
     return (
       <Routes>
         <Route path="/owner/:token" element={<OwnerPortal />} />
+      </Routes>
+    );
+  }
+
+  // Opened from the password-reset e-mail. Needs no sign-in.
+  if (location.pathname === "/reset-password") {
+    return (
+      <Routes>
+        <Route path="/reset-password" element={<ResetPassword />} />
       </Routes>
     );
   }
