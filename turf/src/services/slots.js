@@ -1,5 +1,6 @@
 // Turn a turf's operating window (openingTime / closingTime / slotDurationMinutes,
 // all admin-controlled) into a list of bookable slots for a given date.
+import { toLocalISODate } from "../utils/localDate";
 
 function toMinutes(hhmm) {
   if (!hhmm || typeof hhmm !== "string" || !hhmm.includes(":")) return null;
@@ -37,7 +38,7 @@ export function generateSlots(turf, opts = {}) {
   if (close <= open) close = open + step; // guard against bad config
 
   const now = new Date();
-  const isToday = date === now.toISOString().split("T")[0];
+  const isToday = date === toLocalISODate(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const booked = new Set(bookedSlots);

@@ -67,8 +67,9 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
   }
 
   const { bookings, revenue, week, topTurfs, visitors, community, pending, upcoming, owners } = data;
+  const hidden = Boolean(data.financialsHidden || revenue.total === null);
   const turfsMissingOwner = Math.max(0, (owners?.activeTurfs || 0) - (owners?.turfsWithOwner || 0));
-  const weekSales = week.reduce((s, d) => s + d.revenue, 0);
+  const weekSales = week.reduce((s, d) => s + (d.revenue || 0), 0);
   const weekCount = week.reduce((s, d) => s + d.bookings, 0);
 
   const attention = [
@@ -76,7 +77,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
       key: "pending",
       tone: "amber",
       title: `${pending.count} booking${pending.count === 1 ? "" : "s"} with payment pending`,
-      text: `${money(pending.amount)} still to be collected on upcoming games.`,
+      text: hidden ? "Still to be collected on upcoming games." : `${money(pending.amount)} still to be collected on upcoming games.`,
       cta: "Review pending",
       go: () => onNavigate("bookings", "Pending"),
     },
@@ -126,8 +127,8 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
 
       <div className="dash-kpis">
         <Kpi icon={IconTicket} tone="var(--color-info)" label="Today's games" value={bookings.today} hint={`${bookings.upcoming} upcoming in total`} onClick={() => onNavigate("bookings", "Today")} />
-        <Kpi icon={IconAlertCircle} tone="var(--color-amber)" label="Payments pending" value={money(pending.amount)} hint={pending.count ? `${pending.count} booking${pending.count === 1 ? "" : "s"} to collect` : "Nothing pending"} onClick={() => onNavigate("bookings", "Pending")} />
-        <Kpi icon={IconAward} tone="var(--color-primary)" label="Revenue" value={money(revenue.total)} hint={`${money(revenue.discountsGiven)} given as discounts`} onClick={() => onNavigate("bookings", "All")} />
+        <Kpi icon={IconAlertCircle} tone="var(--color-amber)" label="Payments pending" value={hidden ? pending.count : money(pending.amount)} hint={pending.count ? `${pending.count} booking${pending.count === 1 ? "" : "s"} to collect` : "Nothing pending"} onClick={() => onNavigate("bookings", "Pending")} />
+        <Kpi icon={IconAward} tone="var(--color-primary)" label="Revenue" value={hidden ? "–" : money(revenue.total)} hint={hidden ? "Shown to owners and managers" : `${money(revenue.discountsGiven)} given as discounts`} onClick={() => onNavigate("bookings", "All")} />
         <Kpi icon={IconUsers} tone="var(--color-violet)" label="Players" value={visitors.total} hint={`+${visitors.thisWeek} this week`} onClick={() => onNavigate("visitors")} />
       </div>
 
@@ -160,6 +161,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
           )}
         </section>
 
+        {!hidden && (
         <section className="card dash-card">
           <div className="dash-card-head">
             <h3>Sales — last 7 days</h3>
@@ -167,6 +169,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
           </div>
           <SalesBars week={week} />
         </section>
+        )}
       </div>
 
       <section className="card dash-card dash-upcoming">
@@ -194,7 +197,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
                       <div>{b.contactName}</div>
                       <div className="muted">{b.contactPhone}</div>
                     </td>
-                    <td style={{ fontWeight: 700 }}>{money(b.totalAmount)}</td>
+                    <td style={{ fontWeight: 700 }}>{hidden ? "–" : money(b.totalAmount)}</td>
                     <td>
                       {b.payment.amountPending > 0 ? (
                         <Pill tone={payTone(b.payment)}>{money(b.payment.amountPending)} pending</Pill>
@@ -211,6 +214,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
       </section>
 
       <div className="dash-grid" style={{ marginTop: 16 }}>
+        {!hidden && (
         <section className="card dash-card">
           <div className="dash-card-head"><h3>Top turfs by revenue</h3></div>
           {topTurfs.length === 0 ? (
@@ -227,6 +231,7 @@ export default function DashboardOverview({ data, error, tournaments, onNavigate
             </ol>
           )}
         </section>
+        )}
 
         <section className="card dash-card">
           <div className="dash-card-head"><h3>Tournaments</h3>

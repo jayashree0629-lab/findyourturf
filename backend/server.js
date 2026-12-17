@@ -4,54 +4,46 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 const express = require("express");
 const cors = require("cors");
-const dotenv = require("dotenv");
+const { loadEnvFiles } = require("./utils/loadEnv");
 const http = require("http");
 const { Server } = require("socket.io");
 
-dotenv.config();
+// backend/.env.local (your machine, git-ignored) first, then the committed backend/.env; real environment variables always win.
+loadEnvFiles(__dirname);
+
+const { securityHeaders } = require("./utils/securityHeaders");
+const { redactPath } = require("./utils/logRedact");
+const { createOriginPolicy } = require("./utils/originPolicy");
+const { isProduction, trustProxyHops, corsRelaxed, settingWarnings } = require("./utils/runtimeSettings");
 
 const connectDB = require("./config/db");
 const seedAdmin = require("./config/seedAdmin");
 const seedTurfs = require("./config/seedTurfs");
 const seedAddons = require("./config/seedAddons");
+const mongoose = require("mongoose");
+const Booking = require("./models/Booking");
+const { createBookingIndexGuard } = require("./utils/bookingIndexGuard");
+const { startupSeedsEnabled } = require("./utils/startupSeeds");
+const { publicWriteLimit } = require("./utils/publicWriteLimit");
 
 const app = express();
 const server = http.createServer(app);
 
-const localOrigins = [
-  "http://localhost:5173",
-  "http://localhost:5174",
-  "http://localhost:5175",
-  "http://127.0.0.1:5173",
-  "http://127.0.0.1:5174",
-  "http://127.0.0.1:5175",
-  "http://192.168.1.2:5173",
-  "http://192.168.1.2:5174",
-];
+// Render puts one proxy in front of this server. Telling Express so makes req.ip the real visitor address, which the
+// admin sign-in lock and the rate limiter depend on. TRUST_PROXY_HOPS can change the number without a code change.
+app.set("trust proxy", trustProxyHops(process.env));
+app.disable("x-powered-by");
+app.use(securityHeaders({ production: isProduction(process.env) }));
 
-const configuredOrigins = (process.env.CLIENT_ORIGINS || "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+for (const warning of settingWarnings(process.env)) console.warn("⚠️  " + warning);
 
-const allowedOrigins = [...new Set([...localOrigins, ...configuredOrigins])];
-
-function isAllowedOrigin(origin) {
-  if (!origin) {
-    return true;
-  }
-
-  if (allowedOrigins.includes(origin)) {
-    return true;
-  }
-
-  // Dynamically allow any localhost or LAN dev server port
-  if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?$/.test(origin)) {
-    return true;
-  }
-
-  return false;
-}
+// Which websites may call the API from a browser (see utils/originPolicy.js and utils/runtimeSettings.js).
+// In production only the addresses in CLIENT_ORIGINS are allowed. Developers' own computers (localhost, 192.168.x.x)
+// are allowed outside production, or when CORS_ALLOW_LOCALHOST=true is set on purpose.
+const isAllowedOrigin = createOriginPolicy({
+  relaxed: corsRelaxed(process.env),
+  configured: process.env.CLIENT_ORIGINS,
+});
 
 // Marker so the error handler below can tell a CORS rejection apart from any
 // other error, without inspecting the (browser-supplied, spoofable) message.
@@ -74,7 +66,9 @@ const corsOptions = {
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Booking-Key"],
+  // lets the admin site read the file name and paging of a CSV export from the answer
+  exposedHeaders: ["Content-Disposition", "X-Total-Count", "X-Page", "X-Has-More"],
   optionsSuccessStatus: 204,
 };
 
@@ -85,7 +79,7 @@ const corsOptions = {
 app.use((req, res, next) => {
   const origin = req.headers.origin || "(no origin)";
   const allowed = isAllowedOrigin(req.headers.origin);
-  console.log(`[req] ${req.method} ${req.path} | origin=${origin} | corsAllowed=${allowed}`);
+  console.log(`[req] ${req.method} ${redactPath(req.path)} | origin=${origin} | corsAllowed=${allowed}`);
   next();
 });
 
@@ -99,7 +93,7 @@ const io = new Server(server, {
       callback(new Error(`CORS blocked socket origin: ${origin}`));
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Booking-Key"],
     credentials: true,
   },
 });
@@ -109,6 +103,10 @@ app.options(/.*/, cors(corsOptions));
 
 // Student ID-card photos are sent as compressed data URLs, so this one router
 // accepts a larger body. Must come before the global (small) JSON parser.
+// Razorpay webhook: its signature is over the EXACT bytes, so it gets the raw body (before the JSON parser below).
+const razorpayRoutes = require("./routes/razorpayRoutes");
+app.post("/api/payments/razorpay/webhook", express.raw({ type: "*/*", limit: "256kb" }), razorpayRoutes.webhookHandler);
+
 app.use("/api/zones", express.json({ limit: "1mb" }));
 app.use(express.json());
 
@@ -122,7 +120,31 @@ app.get("/", (req, res) => {
 });
 
 const authRoutes = require("./routes/authRoutes");
+const adminRoutes = require("./routes/adminRoutes");
+const adminPlayerRoutes = require("./routes/adminPlayerRoutes");
+const adminRegistrationRoutes = require("./routes/adminRegistrationRoutes");
+const adminPaymentRoutes = require("./routes/adminPaymentRoutes");
+const adminAddonOrderRoutes = require("./routes/adminAddonOrderRoutes");
+const adminReportRoutes = require("./routes/adminReportRoutes");
+const adminExportRoutes = require("./routes/adminExportRoutes");
+const adminActivityRoutes = require("./routes/adminActivityRoutes");
+const adminNotificationRoutes = require("./routes/adminNotificationRoutes");
+// Generous per-address limit on the public routes that write data (see utils/publicWriteLimit.js).
+app.use(publicWriteLimit);
 app.use("/api/auth", authRoutes);
+
+// Admin account and admin team (P4)
+app.use("/api/admin/players", adminPlayerRoutes);
+app.use("/api/admin/registrations", adminRegistrationRoutes);
+app.use("/api/admin/payments", adminPaymentRoutes);
+app.use("/api/admin/online-payments", require("./routes/adminOnlinePaymentRoutes"));
+app.use("/api/payments/razorpay", razorpayRoutes);
+app.use("/api/admin/addon-orders", adminAddonOrderRoutes);
+app.use("/api/admin/reports", adminReportRoutes);
+app.use("/api/admin/exports", adminExportRoutes);
+app.use("/api/admin/activity", adminActivityRoutes);
+app.use("/api/admin/notifications", adminNotificationRoutes);
+app.use("/api/admin", adminRoutes);
 
 const eventRoutes = require("./routes/eventRoutes");
 app.use("/api/events", eventRoutes);
@@ -193,7 +215,7 @@ app.use("/api", (req, res) => {
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   if (err instanceof CorsOriginError) {
-    console.log(`[cors] rejected origin=${err.origin} on ${req.method} ${req.path}`);
+    console.log(`[cors] rejected origin=${err.origin} on ${req.method} ${redactPath(req.path)}`);
     return res.status(403).json({
       success: false,
       message: "This origin is not allowed to access the API. Add it to CLIENT_ORIGINS."
@@ -204,7 +226,7 @@ app.use((err, req, res, next) => {
     return res.status(413).json({ success: false, message: "That upload is too large. Please use a smaller photo." });
   }
 
-  console.error("Unhandled error:", err.message);
+  console.error("Unhandled error:", err && err.name, String((err && err.message) || "").slice(0, 300));
   res.status(500).json({ success: false, message: "Something went wrong." });
 });
 
@@ -244,9 +266,37 @@ server.on("error", (err) => {
 async function startServer() {
   try {
     await connectDB();
+    // Admin sign-in locks saved before a restart are loaded back, so a restart does not clear them.
+    const restoredLocks = await require("./routes/authRoutes").loginStore.hydrate();
+    if (restoredLocks) console.log(`Restored ${restoredLocks} saved sign-in counter(s).`);
     await seedAdmin();
-    await seedTurfs();
-    await seedAddons();
+    if (startupSeedsEnabled()) {
+      await seedTurfs();
+      await seedAddons();
+    } else {
+      console.log("Turf and add-on start-up seeds are off (set STARTUP_SEEDS=on to run them on a new empty database).");
+    }
+
+    // Booking is switched on only after the unique slot index is verified (see utils/bookingIndexGuard.js). If that
+    // fails the site still starts; creating a booking answers 503 "paused" and the reason is logged.
+    const bookingGuard = createBookingIndexGuard({
+      getCollection: () => mongoose.connection.db.collection(Booking.collection.name),
+    });
+    app.set("bookingGuard", bookingGuard);
+    await bookingGuard.start();
+
+    // Online bookings that are still unpaid when their 10-minute window ends are released (see utils/onlinePayments.js).
+    const sweepEvery = Number(process.env.BOOKING_SWEEPER_SECONDS === undefined ? 60 : process.env.BOOKING_SWEEPER_SECONDS);
+    if (sweepEvery > 0 && process.env.NODE_ENV !== "test") {
+      const { expireHolds } = require("./utils/onlinePayments");
+      const timer = setInterval(() => {
+        expireHolds({ ctx: { emit: (e, p) => io.emit(e, p) } }).catch((e) => console.error("Hold sweep failed:", e && e.name));
+      }, sweepEvery * 1000);
+      timer.unref();
+    }
+
+    // E-mails that failed for a temporary reason are tried again (see utils/playerEmails.js). Does nothing when no e-mail provider is set up.
+    if (process.env.NODE_ENV !== "test") require("./utils/playerEmails").startRetryTimer();
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log("----------------------------------");

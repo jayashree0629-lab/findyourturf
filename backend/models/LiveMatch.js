@@ -109,6 +109,10 @@ const liveMatchSchema = new mongoose.Schema(
       secondInnings: { type: inningsScoreSchema, default: () => ({}) },
     },
     
+    // How many wickets end an innings (1-10). Missing on older matches = 10. Lets small-team (box cricket) matches end
+    // by "all out" at the right time and report "won by N wickets" correctly.
+    maxWickets: { type: Number, default: undefined, min: 1, max: 10 },
+
     target: { type: Number, default: null },
     winner: { type: String, default: null }, // Team Name or "Tie"
     resultText: { type: String, default: null }, // e.g., "Team A won by 6 runs"

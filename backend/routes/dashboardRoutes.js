@@ -1,9 +1,13 @@
 const express = require("express");
+const { HELD_EXPR } = require("../utils/paymentLedger");
 const Event = require("../models/Event");
 const User = require("../models/User");
 const Turf = require("../models/Turf");
 const Booking = require("../models/Booking");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
+const { financialFilter, hideStats } = require("../utils/financialView");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -11,7 +15,7 @@ const router = express.Router();
 // ADMIN DASHBOARD STATISTICS
 // GET /api/dashboard/stats
 // ==========================================
-router.get("/stats", protect, async (req, res) => {
+router.get("/stats", protect, requirePermission("dashboard.view"), financialFilter(hideStats), async (req, res) => {
     try {
 
         // ==========================================
@@ -101,15 +105,17 @@ router.get("/stats", protect, async (req, res) => {
 
         const revenueData = await Booking.aggregate([
             {
+                // Money actually received (recorded payments minus refunds) on bookings that are not cancelled.
+                // A booking being "Confirmed" is not proof of payment, so it is no longer used for revenue.
                 $match: {
-                    status: "Confirmed"
+                    status: { $ne: "Cancelled" }
                 }
             },
             {
                 $group: {
                     _id: null,
                     totalRevenue: {
-                        $sum: "$totalAmount"
+                        $sum: HELD_EXPR
                     }
                 }
             }
@@ -162,7 +168,7 @@ router.get("/stats", protect, async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Failed to fetch dashboard statistics",
-            error: error.message
+            error: safeMessage(error)
         });
     }
 });

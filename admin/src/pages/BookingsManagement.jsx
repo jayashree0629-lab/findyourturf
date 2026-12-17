@@ -15,6 +15,10 @@ import {
   money,
 } from "../components/common/adminUi";
 import SmartImage from "../components/common/SmartImage";
+import BookingMoneyPanel from "../components/admin/BookingMoney";
+import { paymentChip } from "../components/admin/helpers";
+import { takeNavParams } from "../components/admin/navigation";
+import { useAdminSession } from "../services/adminSession";
 
 const FILTERS = ["All", "Upcoming", "Today", "Pending", "Completed", "Cancelled"];
 
@@ -35,6 +39,8 @@ function csvCell(v) {
 }
 
 function payLabel(b) {
+  const chip = paymentChip(b);
+  if (chip) return chip;
   const p = b.payment || {};
   if (b.status === "Cancelled") return { tone: "red", text: "Cancelled" };
   if (p.amountPending > 0) {
@@ -50,7 +56,7 @@ function waLink(phone, text) {
   return `https://wa.me/91${digits}?text=${encodeURIComponent(text)}`;
 }
 
-function DetailModal({ booking, owner, busy, onClose, onMarkPaid, onConfirm, onCancel }) {
+function DetailModal({ booking, owner, busy, canCancel, onClose, onMarkPaid, onConfirm, onCancel, onChanged, onMessage }) {
   if (!booking) return null;
   const p = booking.payment || {};
   const cancelled = booking.status === "Cancelled";
@@ -95,6 +101,8 @@ function DetailModal({ booking, owner, busy, onClose, onMarkPaid, onConfirm, onC
           )}
         </div>
 
+        <BookingMoneyPanel booking={booking} onChanged={onChanged} onMessage={onMessage} />
+
         {booking.paymentPlan === "split" && !cancelled && (
           <div style={{ marginTop: 16 }}>
             <strong>Split payment</strong>
@@ -118,7 +126,7 @@ function DetailModal({ booking, owner, busy, onClose, onMarkPaid, onConfirm, onC
                       <td><strong>{m.name || "Teammate"}</strong><div className="muted">+91 {m.phone}</div></td>
                       <td>{money(p.share)}</td>
                       <td>
-                        {m.paid ? <Pill tone="green">Paid {m.paidAt ? formatDate(m.paidAt) : ""}</Pill> : <Pill tone="amber">Pending</Pill>}
+                        {m.paid ? <Pill tone="green">Paid {m.paidAt ? formatDate(m.paidAt) : ""}</Pill> : m.claimedAt ? <Pill tone="amber">Says paid (not checked)</Pill> : <Pill tone="amber">Pending</Pill>}
                       </td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                         {!m.paid && (
@@ -162,7 +170,7 @@ function DetailModal({ booking, owner, busy, onClose, onMarkPaid, onConfirm, onC
         {booking.status === "Pending" && !cancelled && (
           <button className="btn btn-primary" disabled={busy} onClick={() => onConfirm(booking)}>Confirm anyway</button>
         )}
-        {!cancelled && (
+        {!cancelled && canCancel(booking) && (
           <button className="btn btn-outline-danger" disabled={busy} onClick={() => onCancel(booking)}>Cancel booking</button>
         )}
         <button className="btn btn-secondary" onClick={onClose}>Close</button>
@@ -175,11 +183,15 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
   const [bookings, setBookings] = useState([]);
   const [owners, setOwners] = useState({});
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState(FILTERS.includes(initialFilter) ? initialFilter : "Upcoming");
+  const [filter, setFilter] = useState(takeNavParams("bookings").bookingId ? "All" : FILTERS.includes(initialFilter) ? initialFilter : "Upcoming");
   const [query, setQuery] = useState("");
   const [flash, setFlash] = useFlash();
   const [confirm, setConfirm] = useState(null);
-  const [detailId, setDetailId] = useState(null);
+  const { can } = useAdminSession();
+  const showMoney = can("finance.view");
+  const [detailId, setDetailId] = useState(() => takeNavParams("bookings").bookingId || null);
+  // Staff can cancel only bookings for today; owners and managers any date (the server checks as well).
+  const canCancel = (b) => can("bookings.cancelAny") || dayKey(b.bookingDate) === todayKey();
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -309,9 +321,9 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
         {[
           ["Today's games", counts.today, "var(--text-primary)"],
           ["Upcoming", counts.upcoming, "var(--text-primary)"],
-          ["Payments pending", `${money(counts.pendingAmount)}`, "var(--color-amber-text)", `${counts.pendingCount} booking${counts.pendingCount === 1 ? "" : "s"}`, "Pending"],
-          ["Collected", money(counts.revenue), "var(--color-primary)"],
-        ].map(([label, value, color, hint, goto]) => (
+          ["Payments pending", showMoney ? `${money(counts.pendingAmount)}` : `${counts.pendingCount}`, "var(--color-amber-text)", showMoney ? `${counts.pendingCount} booking${counts.pendingCount === 1 ? "" : "s"}` : "bookings with money left", "Pending"],
+          showMoney && ["Collected", money(counts.revenue), "var(--color-primary)"],
+        ].filter(Boolean).map(([label, value, color, hint, goto]) => (
           <button
             key={label}
             className="card"
@@ -404,7 +416,7 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
                       </td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
                         <button className="btn btn-secondary btn-sm" onClick={() => setDetailId(b._id)}>Details</button>{" "}
-                        {!cancelled && !past && (
+                        {!cancelled && !past && canCancel(b) && (
                           <button className="btn btn-outline-danger btn-sm" onClick={() => setConfirm({ booking: b, action: "cancel" })}>Cancel</button>
                         )}
                       </td>
@@ -425,6 +437,9 @@ export default function BookingsManagement({ initialFilter = "Upcoming" }) {
         onMarkPaid={markPaid}
         onConfirm={(b) => setConfirm({ booking: b, action: "confirm" })}
         onCancel={(b) => setConfirm({ booking: b, action: "cancel" })}
+        canCancel={canCancel}
+        onChanged={load}
+        onMessage={setFlash}
       />
 
       <ConfirmModal

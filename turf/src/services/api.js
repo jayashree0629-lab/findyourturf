@@ -1,4 +1,5 @@
 import { API_URL } from "./config";
+import { bookingHeaders } from "./bookingKey";
 
 async function request(path, options = {}) {
   try {
@@ -154,7 +155,7 @@ export async function getMyBookings({ email, phone } = {}) {
   if (phone) params.set("phone", phone);
   if (![...params].length) return [];
   try {
-    const data = await request(`/api/bookings/mine?${params.toString()}`);
+    const data = await request(`/api/bookings/mine?${params.toString()}`, { headers: bookingHeaders() });
     return data.bookings || [];
   } catch {
     return [];
@@ -164,9 +165,41 @@ export async function getMyBookings({ email, phone } = {}) {
 export async function createBooking(bookingData) {
   const data = await request("/api/bookings", {
     method: "POST",
+    headers: bookingHeaders(),
     body: JSON.stringify(bookingData)
   });
   return data;
+}
+
+// --- Online payment (Razorpay, test mode). The browser only ever gets the PUBLIC key id; amounts come from the server. ---
+export async function getPaymentConfig() {
+  return request("/api/payments/razorpay/config");
+}
+
+export async function createPaymentOrder({ bookingId, phone }) {
+  return request("/api/payments/razorpay/order", {
+    method: "POST",
+    headers: bookingHeaders(),
+    body: JSON.stringify({ bookingId, phone }),
+  });
+}
+
+export async function verifyOnlinePayment({ orderId, paymentId, signature, phone }) {
+  return request("/api/payments/razorpay/verify", {
+    method: "POST",
+    headers: bookingHeaders(),
+    body: JSON.stringify({ orderId, paymentId, signature, phone }),
+  });
+}
+
+export async function getOnlinePaymentStatus({ orderId, phone }) {
+  const p = new URLSearchParams({ orderId, phone: phone || "" });
+  return request(`/api/payments/razorpay/status?${p.toString()}`, { headers: bookingHeaders() });
+}
+
+export async function getBookingPayments({ bookingId, phone }) {
+  const p = new URLSearchParams({ phone: phone || "" });
+  return request(`/api/payments/razorpay/booking/${bookingId}/payments?${p.toString()}`, { headers: bookingHeaders() });
 }
 
 export async function markSplitPayment(bookingId, phone) {
@@ -204,19 +237,19 @@ export async function getMatchScorecard(matchId) {
 }
 
 // --- Quick visitor registration ---
-export async function registerVisitor({ name, phone, googleCredential }) {
+export async function registerVisitor({ name, phone, googleCredential, phoneProof }) {
   const data = await request("/api/visitors/register", {
     method: "POST",
-    body: JSON.stringify({ name, phone, googleCredential }),
+    body: JSON.stringify({ name, phone, googleCredential, phoneProof }),
   });
   return data.visitor;
 }
 
 // Existing player signing in with just a mobile number.
-export async function loginVisitor({ phone }) {
+export async function loginVisitor({ phone, phoneProof }) {
   const data = await request("/api/visitors/login", {
     method: "POST",
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify({ phone, phoneProof }),
   });
   return data.visitor;
 }
@@ -226,8 +259,17 @@ export async function getAuthConfig() {
   try {
     return await request("/api/visitors/config");
   } catch {
-    return { googleEnabled: false };
+    return { googleEnabled: false, otpEnabled: false, otpRequired: false };
   }
+}
+
+// One-time code by SMS. The server answers the same for any valid number; "verify" returns a short-lived proof of the number.
+export async function sendPhoneCode(phone) {
+  return request("/api/visitors/otp/send", { method: "POST", body: JSON.stringify({ phone }) });
+}
+export async function verifyPhoneCode(phone, code) {
+  const data = await request("/api/visitors/otp/verify", { method: "POST", body: JSON.stringify({ phone, code }) });
+  return data.phoneProof;
 }
 
 // Exchanges a Google credential for the player (if they've signed up before)
@@ -245,13 +287,14 @@ export async function getMyBookingsDetailed({ phone, email } = {}) {
   if (email) params.set("email", email);
   if (phone) params.set("phone", phone);
   if (![...params].length) return { bookings: [], cancelWindowHours: 2 };
-  const data = await request(`/api/bookings/mine?${params.toString()}`);
+  const data = await request(`/api/bookings/mine?${params.toString()}`, { headers: bookingHeaders() });
   return { bookings: data.bookings || [], cancelWindowHours: data.cancelWindowHours || 2 };
 }
 
 export async function cancelMyBooking(bookingId, phone) {
   return request(`/api/bookings/${bookingId}/cancel-mine`, {
     method: "PUT",
+    headers: bookingHeaders(),
     body: JSON.stringify({ phone }),
   });
 }

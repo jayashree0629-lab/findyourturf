@@ -64,6 +64,10 @@ function toTurf(raw: RawTurf): Turf {
     tags: tags.slice(0, 3),
     image: photo.url,
     hasOwnPhoto: photo.own,
+    openingTime: clean(raw.openingTime) || null,
+    closingTime: clean(raw.closingTime) || null,
+    slotMinutes: numberOrNull(raw.slotDurationMinutes),
+    bookable: raw.status !== 'Inactive' && raw.available !== false,
   };
 }
 
@@ -91,16 +95,12 @@ function toTurfDetail(raw: RawTurf): TurfDetail {
     description: clean(raw.description),
     facilities: [...new Set(cleanList(raw.facilities))],
     equipment: equipmentOf(raw.equipment),
-    openingTime: clean(raw.openingTime) || null,
-    closingTime: clean(raw.closingTime) || null,
-    slotMinutes: numberOrNull(raw.slotDurationMinutes),
     roof: ROOF_LABEL[raw.roofType as keyof typeof ROOF_LABEL] ?? null,
     floodlightCharge: floodlight !== null && floodlight > 0 ? floodlight : null,
     contactNumber: clean(raw.contactNumber),
     latitude: numberOrNull(raw.latitude),
     longitude: numberOrNull(raw.longitude),
     gallery: gallery.urls,
-    bookable: raw.status !== 'Inactive' && raw.available !== false,
     isComplete: true,
   };
 }
@@ -114,16 +114,12 @@ export function summaryToDetail(turf: Turf): TurfDetail {
     description: '',
     facilities: [],
     equipment: [],
-    openingTime: null,
-    closingTime: null,
-    slotMinutes: null,
     roof: null,
     floodlightCharge: null,
     contactNumber: '',
     latitude: null,
     longitude: null,
     gallery: [turf.image],
-    bookable: true, // the list only contains active turfs
     isComplete: false,
   };
 }

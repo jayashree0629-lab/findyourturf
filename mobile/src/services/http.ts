@@ -10,12 +10,22 @@ export type ApiErrorKind =
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status?: number;
+  // The server's machine-readable reason, for example "SLOT_TAKEN".
+  readonly code?: string;
+  readonly retryAfterSeconds?: number;
 
-  constructor(kind: ApiErrorKind, message: string, status?: number) {
+  constructor(
+    kind: ApiErrorKind,
+    message: string,
+    status?: number,
+    details: { code?: string; retryAfterSeconds?: number } = {},
+  ) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
+    this.code = details.code;
+    this.retryAfterSeconds = details.retryAfterSeconds;
   }
 
   // Worth one automatic retry? Timeouts are not retried: the user can tap "Try again".
@@ -24,23 +34,28 @@ export class ApiError extends Error {
   }
 }
 
-// Read-only on purpose: Step 3 only needs to READ data, so only GET exists here.
-// A write helper will be added later, deliberately, when booking is built.
-export async function apiGet<T>(path: string): Promise<T> {
+// Writes are never retried automatically: a repeat could book twice.
+type Headers = Record<string, string>;
+
+async function request<T>(method: 'GET' | 'POST' | 'PUT', path: string, payload?: object, extra?: Headers): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
+      method,
+      headers: { Accept: 'application/json', ...(payload ? { 'Content-Type': 'application/json' } : {}), ...extra },
+      body: payload ? JSON.stringify(payload) : undefined,
       signal: controller.signal,
     });
 
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       const message = (body && (body.message || body.error)) || `Request failed (${response.status})`;
-      throw new ApiError(response.status >= 500 ? 'server' : 'client', String(message), response.status);
+      throw new ApiError(response.status >= 500 ? 'server' : 'client', String(message), response.status, {
+        code: typeof body?.code === 'string' ? body.code : undefined,
+        retryAfterSeconds: typeof body?.retryAfterSeconds === 'number' ? body.retryAfterSeconds : undefined,
+      });
     }
 
     try {
@@ -56,3 +71,7 @@ export async function apiGet<T>(path: string): Promise<T> {
     clearTimeout(timer);
   }
 }
+
+export const apiGet = <T>(path: string, headers?: Headers) => request<T>('GET', path, undefined, headers);
+export const apiPost = <T>(path: string, payload: object, headers?: Headers) => request<T>('POST', path, payload, headers);
+export const apiPut = <T>(path: string, payload: object, headers?: Headers) => request<T>('PUT', path, payload, headers);

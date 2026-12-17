@@ -7,6 +7,7 @@ const AddonBooking = require("../models/AddonBooking");
 const TurfOwner = require("../models/TurfOwner");
 const OwnerNotification = require("../models/OwnerNotification");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, cleanText } = require("../utils/phone");
 const { paymentSummary } = require("../utils/payments");
 const { slotStartMs } = require("../utils/turfPricing");
@@ -46,7 +47,7 @@ function shapeNotification(n) {
 // ==========================================
 // ADMIN: owners (one per turf)
 // ==========================================
-adminRouter.get("/", protect, async (req, res) => {
+adminRouter.get("/", protect, requirePermission("owners.manage", { audit: true }), async (req, res) => {
     try {
         const owners = await TurfOwner.find();
         res.json({
@@ -63,7 +64,7 @@ adminRouter.get("/", protect, async (req, res) => {
     }
 });
 
-adminRouter.put("/turf/:turfId", protect, async (req, res) => {
+adminRouter.put("/turf/:turfId", protect, requirePermission("owners.manage"), async (req, res) => {
     try {
         if (!isId(req.params.turfId)) return res.status(404).json({ message: "Turf not found." });
         const turf = await Turf.findById(req.params.turfId);
@@ -92,7 +93,7 @@ adminRouter.put("/turf/:turfId", protect, async (req, res) => {
     }
 });
 
-adminRouter.post("/turf/:turfId/regenerate-link", protect, async (req, res) => {
+adminRouter.post("/turf/:turfId/regenerate-link", protect, requirePermission("owners.manage"), async (req, res) => {
     try {
         if (!isId(req.params.turfId)) return res.status(404).json({ message: "Turf not found." });
         const owner = await TurfOwner.findOneAndUpdate(
@@ -107,7 +108,7 @@ adminRouter.post("/turf/:turfId/regenerate-link", protect, async (req, res) => {
     }
 });
 
-adminRouter.delete("/turf/:turfId", protect, async (req, res) => {
+adminRouter.delete("/turf/:turfId", protect, requirePermission("owners.manage"), async (req, res) => {
     try {
         if (!isId(req.params.turfId)) return res.status(404).json({ message: "Turf not found." });
         await TurfOwner.deleteOne({ turf: req.params.turfId });
@@ -120,7 +121,7 @@ adminRouter.delete("/turf/:turfId", protect, async (req, res) => {
 // ==========================================
 // ADMIN: notification outbox
 // ==========================================
-adminRouter.get("/notifications", protect, async (req, res) => {
+adminRouter.get("/notifications", protect, requirePermission("ownerAlerts.manage"), async (req, res) => {
     try {
         const filter = {};
         if (req.query.status === "Pending" || req.query.status === "Sent") filter.status = req.query.status;
@@ -133,7 +134,7 @@ adminRouter.get("/notifications", protect, async (req, res) => {
     }
 });
 
-adminRouter.put("/notifications/:id/sent", protect, async (req, res) => {
+adminRouter.put("/notifications/:id/sent", protect, requirePermission("ownerAlerts.manage"), async (req, res) => {
     try {
         if (!isId(req.params.id)) return res.status(404).json({ message: "Alert not found." });
         const doc = await OwnerNotification.findByIdAndUpdate(
@@ -148,7 +149,7 @@ adminRouter.put("/notifications/:id/sent", protect, async (req, res) => {
     }
 });
 
-adminRouter.post("/notifications/mark-all-sent", protect, async (req, res) => {
+adminRouter.post("/notifications/mark-all-sent", protect, requirePermission("ownerAlerts.manage"), async (req, res) => {
     try {
         const result = await OwnerNotification.updateMany(
             { status: "Pending" },

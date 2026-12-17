@@ -2,7 +2,10 @@ const express = require("express");
 const AddonService = require("../models/AddonService");
 const AddonBooking = require("../models/AddonBooking");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { checkAvailability } = require("../utils/addonPricing");
+const { safeMessage } = require("../utils/httpErrors");
+const { phoneFor, emailFor } = require("../utils/playerPrivacy");
 
 const router = express.Router();
 
@@ -84,7 +87,7 @@ router.get("/", async (req, res) => {
 
         res.json(services);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -110,7 +113,7 @@ router.get("/availability", async (req, res) => {
         );
         res.json(result);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -137,7 +140,7 @@ router.get("/availability-batch", async (req, res) => {
         }
         res.json(out);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -145,12 +148,12 @@ router.get("/availability-batch", async (req, res) => {
 // ==========================================
 // ADMIN: list all (incl. inactive)
 // ==========================================
-router.get("/all", protect, async (req, res) => {
+router.get("/all", protect, requirePermission("addons.view"), async (req, res) => {
     try {
         const services = await AddonService.find().sort({ type: 1, createdAt: -1 });
         res.json(services);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -158,16 +161,22 @@ router.get("/all", protect, async (req, res) => {
 // ==========================================
 // ADMIN: list add-on bookings
 // ==========================================
-router.get("/bookings", protect, async (req, res) => {
+router.get("/bookings", protect, requirePermission("addons.view"), async (req, res) => {
     try {
         const bookings = await AddonBooking.find()
             .populate("turf", "name location")
             .populate("service", "name type")
             .sort({ createdAt: -1 })
             .limit(500);
-        res.json(bookings);
+        // Same list as before. Staff see the player's phone and e-mail hidden here (the new, paged /api/admin/addon-orders
+        // shows one order in full for front-desk work).
+        const role = req.admin && req.admin.role;
+        res.json(bookings.map((b) => {
+            const plain = b && typeof b.toObject === "function" ? b.toObject() : b;
+            return { ...plain, contactPhone: phoneFor(role, plain.contactPhone), contactEmail: emailFor(role, plain.contactEmail) };
+        }));
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -175,7 +184,7 @@ router.get("/bookings", protect, async (req, res) => {
 // ==========================================
 // ADMIN: create
 // ==========================================
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, requirePermission("addons.manage"), async (req, res) => {
     try {
         const fields = readFields(req.body);
         if (!fields.type || !fields.name || fields.price == null) {
@@ -195,7 +204,7 @@ router.post("/", protect, async (req, res) => {
         res.status(201).json({ message: "Add-on created", service });
     } catch (error) {
         const status = error?.name === "ValidationError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -203,7 +212,7 @@ router.post("/", protect, async (req, res) => {
 // ==========================================
 // ADMIN: update
 // ==========================================
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, requirePermission("addons.manage"), async (req, res) => {
     try {
         const fields = readFields(req.body);
         const service = await AddonService.findByIdAndUpdate(req.params.id, fields, {
@@ -215,7 +224,7 @@ router.put("/:id", protect, async (req, res) => {
         res.json({ message: "Add-on updated", service });
     } catch (error) {
         const status = error?.name === "ValidationError" || error?.name === "CastError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -223,7 +232,7 @@ router.put("/:id", protect, async (req, res) => {
 // ==========================================
 // ADMIN: delete (refuses if it has live bookings unless ?force=1)
 // ==========================================
-router.delete("/:id", protect, async (req, res) => {
+router.delete("/:id", protect, requirePermission("addons.manage"), async (req, res) => {
     try {
         const service = await AddonService.findById(req.params.id);
         if (!service) return res.status(404).json({ message: "Add-on not found" });
@@ -243,7 +252,7 @@ router.delete("/:id", protect, async (req, res) => {
         emit(req, "addon:deleted", { _id: service._id, type: service.type });
         res.json({ message: "Add-on deleted" });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 

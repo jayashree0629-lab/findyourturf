@@ -63,9 +63,10 @@ import AutoTeams from "./pages/AutoTeams";
 import Rewards from "./pages/Rewards";
 import ZonePage from "./pages/ZonePage";
 import HelpCenter from "./pages/HelpCenter";
+import TournamentRegistration from "./components/TournamentRegistration";
+import { openRegistration } from "./services/registrations";
 
-const REGISTRATION_FORM_URL =
-  "https://docs.google.com/forms/d/e/1FAIpQLScxnTEoxYDsNd24k4q-mniTvw3c9gpMUzwbNRoiTaqebZk4ig/viewform";
+// Tournament registration now goes to the real backend (see components/TournamentRegistration.jsx).
 
 function useEvents({ logResponseLength = false } = {}) {
   const [events, setEvents] = useState([]);
@@ -575,7 +576,7 @@ function EventCard({ event, index = 0 }) {
             disabled={!isRegistrationOpen(event.status)}
             onClick={(e) => {
               e.stopPropagation();
-              window.open(REGISTRATION_FORM_URL, "_blank", "noopener,noreferrer");
+              openRegistration(event);
             }}
           >
             {isRegistrationOpen(event.status) ? "Register" : registrationClosedLabel(event.status)}
@@ -1149,7 +1150,7 @@ function TournamentDetails() {
                 <strong>{isRegistrationOpen(event.status) ? (event.status || "REGISTRATION OPEN") : registrationClosedLabel(event.status)}</strong>
                 <span>
                   {isRegistrationOpen(event.status)
-                    ? "Complete the official Google Form to register your team."
+                    ? "Register your team online; there is no payment at this stage."
                     : "This tournament is no longer accepting new registrations."}
                 </span>
               </div>
@@ -1161,7 +1162,7 @@ function TournamentDetails() {
                 type="button"
                 className="fyt-btn-primary fyt-btn-register"
                 disabled={!isRegistrationOpen(event.status)}
-                onClick={() => window.open("https://docs.google.com/forms/d/e/1FAIpQLScxnTEoxYDsNd24k4q-mniTvw3c9gpMUzwbNRoiTaqebZk4ig/viewform", "_blank", "noopener,noreferrer")}
+                onClick={() => openRegistration(event)}
               >
                 <ExternalLink size={16} />
                 <span>{isRegistrationOpen(event.status) ? "Register Now" : registrationClosedLabel(event.status)}</span>
@@ -1224,6 +1225,8 @@ function App() {
   }
 
   return (
+    <>
+    <TournamentRegistration />
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<QuickRegister onComplete={() => setVisitorReady(true)} />} />
@@ -1250,6 +1253,7 @@ function App() {
       <Route path="/help" element={<HelpCenter />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </>
   );
 }
 

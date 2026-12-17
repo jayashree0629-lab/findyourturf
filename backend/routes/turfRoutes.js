@@ -2,7 +2,9 @@ const express = require("express");
 const Turf = require("../models/Turf");
 const Booking = require("../models/Booking");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { getWeather } = require("../utils/weather");
+const { safeMessage } = require("../utils/httpErrors");
 
 const router = express.Router();
 
@@ -124,7 +126,7 @@ router.get("/:id/weather", async (req, res) => {
 // ==========================================
 // CREATE TURF - ADMIN ONLY
 // ==========================================
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, requirePermission("turfs.manage"), async (req, res) => {
     try {
         const fields = readTurfFields(req.body);
 
@@ -151,7 +153,7 @@ router.post("/", protect, async (req, res) => {
 
     } catch (error) {
         const status = error?.name === "ValidationError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -169,7 +171,7 @@ router.get("/", async (req, res) => {
         const turfs = await Turf.find(filter).sort({ createdAt: -1 });
         res.status(200).json(turfs);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -185,7 +187,7 @@ router.get("/:id", async (req, res) => {
         }
         res.status(200).json(turf);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 
@@ -193,7 +195,7 @@ router.get("/:id", async (req, res) => {
 // ==========================================
 // UPDATE TURF - ADMIN ONLY
 // ==========================================
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, requirePermission("turfs.manage"), async (req, res) => {
     try {
         const fields = readTurfFields(req.body);
 
@@ -223,7 +225,7 @@ router.put("/:id", protect, async (req, res) => {
 
     } catch (error) {
         const status = error?.name === "ValidationError" || error?.name === "CastError" ? 400 : 500;
-        res.status(status).json({ message: error.message });
+        res.status(status).json({ message: safeMessage(error) });
     }
 });
 
@@ -232,7 +234,7 @@ router.put("/:id", protect, async (req, res) => {
 // DELETE TURF - ADMIN ONLY
 // Refuses if the turf still has non-cancelled bookings.
 // ==========================================
-router.delete("/:id", protect, async (req, res) => {
+router.delete("/:id", protect, requirePermission("turfs.delete"), async (req, res) => {
     try {
         const turf = await Turf.findById(req.params.id);
         if (!turf) {
@@ -257,7 +259,7 @@ router.delete("/:id", protect, async (req, res) => {
         res.json({ message: "Turf deleted successfully" });
 
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: safeMessage(error) });
     }
 });
 

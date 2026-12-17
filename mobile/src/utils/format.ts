@@ -10,15 +10,12 @@ export function formatTime(value: string | null): string | null {
   return `${hours12}:${match[2]} ${period}`;
 }
 
-// Opening hours as one readable line, or null when the turf has no hours listed.
+// Opening hours as one readable line, or null unless BOTH times are confirmed.
 export function hoursLabel(open: string | null, close: string | null): string | null {
   if (open === '00:00' && (close === '23:59' || close === '24:00')) return 'Open 24 hours';
   const from = formatTime(open);
   const to = formatTime(close);
-  if (from && to) return `${from} – ${to}`;
-  if (from) return `Opens ${from}`;
-  if (to) return `Closes ${to}`;
-  return null;
+  return from && to ? `${from} – ${to}` : null;
 }
 
 // Removes repeated parts of an address for display: "Coimbatore, Coimbatore" -> "Coimbatore".

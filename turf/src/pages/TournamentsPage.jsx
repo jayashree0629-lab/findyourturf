@@ -18,9 +18,9 @@ import Navbar from "../components/Navbar";
 import BottomNav from "../components/BottomNav";
 import { EventCardSkeleton } from "../components/SkeletonLoader";
 import EmptyState from "../components/EmptyState";
+import { openRegistration } from "../services/registrations";
 
-const REGISTRATION_FORM_URL =
-  "https://docs.google.com/forms/d/e/1FAIpQLScxnTEoxYDsNd24k4q-mniTvw3c9gpMUzwbNRoiTaqebZk4ig/viewform";
+// Registration goes to the real backend (components/TournamentRegistration.jsx).
 
 function formatDate(date) {
   if (!date) return "Date TBA";
@@ -381,7 +381,7 @@ export default function TournamentsPage() {
                             disabled={!isRegistrationOpen(event.status)}
                             onClick={(e) => {
                               e.stopPropagation();
-                              window.open(REGISTRATION_FORM_URL, "_blank", "noopener,noreferrer");
+                              openRegistration(event);
                             }}
                           >
                             <span>{isRegistrationOpen(event.status) ? "Register" : registrationClosedLabel(event.status)}</span>

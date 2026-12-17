@@ -2,10 +2,11 @@ import {
   IconMenu,
   IconSearch,
   IconRefresh,
-  IconBell,
   IconLogout,
 } from "../common/Icons";
 import { getAdmin, logoutAdmin } from "../../services/auth";
+import NotificationBell from "../admin/NotificationBell";
+import { useSocketState } from "../../services/useSocketState";
 
 function handleLogout() {
   logoutAdmin();
@@ -20,6 +21,7 @@ export default function TopNavbar({
   onRefresh = null,
   setMobileOpen,
 }) {
+  const socketState = useSocketState();
   const admin = getAdmin();
 
   return (
@@ -55,9 +57,9 @@ export default function TopNavbar({
           </div>
         )}
 
-        <div className="live-sync-indicator" title="Real-time Gateway Synced">
+        <div className="live-sync-indicator" title={`Real-time connection: ${socketState}`} data-state={socketState} style={socketState === "connected" ? undefined : { opacity: 0.55 }}>
           <span className="pulse-dot" />
-          <span>Live Gateway</span>
+          <span>{socketState === "connected" ? "Live Gateway" : socketState === "connecting" ? "Connecting…" : "Offline"}</span>
         </div>
 
         {onRefresh && (
@@ -71,14 +73,7 @@ export default function TopNavbar({
           </button>
         )}
 
-        <button
-          className="topbar-icon-btn"
-          title="Notifications"
-          aria-label="Notifications"
-        >
-          <IconBell size={18} />
-          <span className="notification-badge" />
-        </button>
+        <NotificationBell />
 
         <div className="topbar-user-profile" title={admin?.email || "Admin account"}>
           <div className="user-avatar-circle" style={{ width: "36px", height: "36px" }}>

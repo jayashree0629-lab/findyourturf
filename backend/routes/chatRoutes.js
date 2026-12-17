@@ -3,7 +3,9 @@ const mongoose = require("mongoose");
 const ChatMessage = require("../models/ChatMessage");
 const PlayerRequest = require("../models/PlayerRequest");
 const protect = require("../middleware/authMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 const { normalisePhone, hashPhone, cleanText, cleanMultiline } = require("../utils/phone");
+const playerBlock = require("../utils/playerBlock");
 
 const router = express.Router();
 
@@ -133,6 +135,7 @@ router.post("/:room/messages", async (req, res) => {
             return res.status(400).json({ message: "Register your name and mobile number to chat." });
         }
         if (!text) return res.status(400).json({ message: "Type a message first." });
+        if (await playerBlock.refuse(res, phone, "post")) return;
 
         const access = await canAccessRoom(room, phone);
         if (!access.ok) return res.status(access.status).json({ message: access.message });
@@ -167,7 +170,7 @@ router.post("/:room/messages", async (req, res) => {
 // ==========================================
 // ADMIN MODERATION
 // ==========================================
-router.get("/admin-messages", protect, async (req, res) => {
+router.get("/admin-messages", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         const filter = {};
         if (req.query.room) filter.room = String(req.query.room);
@@ -185,7 +188,7 @@ router.get("/admin-messages", protect, async (req, res) => {
     }
 });
 
-router.delete("/admin-messages/:id", protect, async (req, res) => {
+router.delete("/admin-messages/:id", protect, requirePermission("community.moderate"), async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(404).json({ message: "Message not found." });

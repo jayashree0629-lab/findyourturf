@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { API_URL } from "../../services/config";
 
 export default function SmartImage({
   src,
@@ -17,15 +18,11 @@ export default function SmartImage({
     if (/^(data:|blob:|https?:)/i.test(raw)) return raw;
     if (raw.startsWith("/images/")) return raw;
     if (raw.startsWith("/")) {
-      const base = import.meta.env?.DEV
-        ? `${window.location.protocol}//${window.location.hostname}:5000`
-        : (import.meta.env?.VITE_API_URL || "https://findyourturf-307m.onrender.com").replace(/\/+$/, "");
+      const base = API_URL;
       return `${base}${raw}`;
     }
     if (/^(uploads?|images)\//i.test(raw)) {
-      const base = import.meta.env?.DEV
-        ? `${window.location.protocol}//${window.location.hostname}:5000`
-        : (import.meta.env?.VITE_API_URL || "https://findyourturf-307m.onrender.com").replace(/\/+$/, "");
+      const base = API_URL;
       return `${base}/${raw}`;
     }
     return raw;

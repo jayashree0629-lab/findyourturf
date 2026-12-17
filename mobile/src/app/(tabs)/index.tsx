@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ServerWakingCard } from '@/components/ServerWakingCard';
 import { TurfCard } from '@/components/TurfCard';
@@ -125,7 +125,12 @@ export default function HomeScreen() {
           </Card>
         ) : null}
         {turfs.map((turf) => (
-          <TurfCard key={turf.id} turf={turf} onPress={() => onTurfPress(turf)} />
+          <TurfCard
+            key={turf.id}
+            turf={turf}
+            onPress={() => onTurfPress(turf)}
+            onBook={() => router.push({ pathname: '/book/[turfId]', params: { turfId: turf.id } })}
+          />
         ))}
       </View>
     );
@@ -156,14 +161,6 @@ export default function HomeScreen() {
             </AppText>
           </View>
         </View>
-        <Pressable
-          onPress={() => Alert.alert('Notifications', 'Notifications are added in a later step.')}
-          accessibilityRole="button"
-          accessibilityLabel="Notifications"
-          style={styles.bell}
-        >
-          <Ionicons name="notifications-outline" size={22} color={colors.text} />
-        </Pressable>
       </View>
 
       {/* Search */}
@@ -200,16 +197,6 @@ const styles = StyleSheet.create({
   },
   headerText: { flex: 1, gap: 2 },
   location: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  bell: {
-    width: 46,
-    height: 46,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   // Let the chips row run edge to edge while the rest of the page keeps its side padding.
   chipsScroll: { marginHorizontal: -spacing.lg, flexGrow: 0 },
   chips: { paddingHorizontal: spacing.lg, gap: spacing.sm },

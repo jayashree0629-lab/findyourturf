@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,12 +10,15 @@ import { FactTile } from '@/components/turf/FactTile';
 import { PhotoGallery } from '@/components/turf/PhotoGallery';
 import { TurfDetailSkeleton } from '@/components/turf/TurfDetailSkeleton';
 import { AppText, Badge, Button, Card, EmptyState } from '@/components/ui';
+import { AppStatusBar } from '@/components/ui/AppStatusBar';
 import { useSlowLoading } from '@/hooks/useSlowLoading';
 import { useTurf } from '@/hooks/useTurf';
 import { ApiError } from '@/services/http';
 import { colors, radius, shadows, spacing } from '@/theme';
+import { canDial } from '@/utils/booking';
 import { describeError } from '@/utils/describeError';
 import { hoursLabel, mapsLink, phoneLink } from '@/utils/format';
+import { hasConfirmedHours } from '@/utils/slots';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -66,7 +68,7 @@ export default function TurfDetailsScreen() {
 
     return (
       <View style={styles.root}>
-        <StatusBar style="dark" />
+        <AppStatusBar />
         <ScrollView
           contentContainerStyle={{ paddingTop: insets.top + 72, paddingBottom: insets.bottom + spacing.xxxl }}
           showsVerticalScrollIndicator={false}
@@ -98,12 +100,14 @@ export default function TurfDetailsScreen() {
   // ---- We have a turf: work out what to show (only what the data actually contains) ----
   const hasPrice = turf.pricePerHour !== null;
   const hours = hoursLabel(turf.openingTime, turf.closingTime);
+  const hoursKnown = hasConfirmedHours(turf);
+  const callable = canDial(turf.contactNumber);
   const locationLine = turf.area || turf.address || 'Location not listed';
   const hasCoords = turf.latitude !== null && turf.longitude !== null;
   const showAddress = turf.address !== '' && turf.address !== locationLine;
 
   const facts: { icon: IconName; label: string; value: string }[] = [];
-  if (hours) facts.push({ icon: 'time-outline', label: 'Opening hours', value: hours });
+  facts.push({ icon: 'time-outline', label: 'Opening hours', value: hours ?? 'Not confirmed' });
   if (turf.slotMinutes) facts.push({ icon: 'hourglass-outline', label: 'Slot length', value: `${turf.slotMinutes} min` });
   if (turf.roof) facts.push({ icon: 'umbrella-outline', label: 'Roof', value: turf.roof });
   if (turf.floodlightCharge) {
@@ -121,26 +125,32 @@ export default function TurfDetailsScreen() {
   const couldNotLoadMore = !turf.isComplete && isError;
 
   function onBook() {
-    Alert.alert('Coming soon', 'Online booking is added in a later step.');
+    router.push({ pathname: '/book/[turfId]', params: { turfId: id } });
   }
 
   // ---- The button on the bottom bar ----
   let action: ReactNode;
   if (!turf.bookable) {
     action = <Button title="Not available" variant="secondary" disabled />;
-  } else if (hasPrice) {
+  } else if (hasPrice && hoursKnown) {
     action = <Button title="Book now" icon="calendar-outline" onPress={onBook} />;
-  } else if (turf.contactNumber) {
+  } else if (!turf.isComplete) {
+    action = <Button title="Loading" variant="secondary" loading />;
+  } else if (callable) {
     action = (
       <Button title="Call venue" icon="call-outline" onPress={() => void openLink(phoneLink(turf.contactNumber))} />
     );
   } else {
-    action = <Button title="Not bookable online" variant="secondary" disabled />;
+    action = (
+      <AppText variant="caption" color={colors.textMuted}>
+        Contact number not available
+      </AppText>
+    );
   }
 
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <AppStatusBar light />
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: barHeight + spacing.xl }}
@@ -190,6 +200,15 @@ export default function TurfDetailsScreen() {
                 <Ionicons name="information-circle-outline" size={22} color={colors.warning} />
                 <AppText variant="caption" color={colors.warning} style={styles.flex}>
                   This turf isn&apos;t available for booking right now.
+                </AppText>
+              </Card>
+            ) : null}
+
+            {turf.isComplete && hasPrice && !hoursKnown ? (
+              <Card style={styles.notice}>
+                <Ionicons name="information-circle-outline" size={22} color={colors.warning} />
+                <AppText variant="caption" color={colors.warning} style={styles.flex}>
+                  Opening hours are not confirmed, so online booking is unavailable.
                 </AppText>
               </Card>
             ) : null}

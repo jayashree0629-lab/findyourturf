@@ -44,11 +44,28 @@ const addonBookingSchema = new mongoose.Schema(
         contactPhone: { type: String, default: "", trim: true },
         contactEmail: { type: String, default: "", trim: true },
 
+        // Confirmed -> Completed (delivered) or Cancelled. Only an Owner / Manager may cancel or bring back an order. A status
+        // change never touches the booking's price or its payment record (money moves only through the booking's ledger).
         status: {
             type: String,
-            enum: ["Confirmed", "Cancelled"],
+            enum: ["Confirmed", "Completed", "Cancelled"],
             default: "Confirmed"
-        }
+        },
+        completedAt: { type: Date, default: undefined },
+
+        // Append-only: who moved the order from which status to which, and when.
+        statusHistory: {
+            type: [new mongoose.Schema({
+                from: { type: String, default: "" },
+                to: { type: String, required: true },
+                at: { type: Date, default: Date.now },
+                by: { type: new mongoose.Schema({ adminId: mongoose.Schema.Types.ObjectId, email: String }, { _id: false }), default: undefined },
+                reason: { type: String, default: "" }
+            }, { _id: false })],
+            default: undefined
+        },
+        // Private note for the organisers (owner / manager).
+        adminNote: { type: String, default: undefined, trim: true, maxlength: 300 }
     },
     { timestamps: true }
 );

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -693,19 +693,26 @@ export default function PublicMatchScorecard() {
   const [overs, setOvers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Downloads can finish out of order when balls come quickly; only the newest request may update the page.
+  const loadSeq = useRef(0);
+  const typeRef = useRef(null);
 
   const load = useCallback(async () => {
+    const mine = ++loadSeq.current;
     try {
       setError("");
       const data = await getMatchScorecard(id);
+      if (mine !== loadSeq.current) return;
+      typeRef.current = data.type;
       setType(data.type);
       setMatch(data.match);
       setBallEvents(Array.isArray(data.ballEvents) ? data.ballEvents : []);
       setOvers(Array.isArray(data.overs) ? data.overs : []);
     } catch (err) {
+      if (mine !== loadSeq.current) return;
       setError(err.message || "Unable to load scorecard.");
     } finally {
-      setLoading(false);
+      if (mine === loadSeq.current) setLoading(false);
     }
   }, [id]);
 
@@ -734,7 +741,20 @@ export default function PublicMatchScorecard() {
     socket.on("match:completed", refresh);
     socket.on("new-live-match", refresh);
     socket.on("match:deleted", onDeleted);
+
+    // Recover after a dropped connection or a sleeping phone: events missed meanwhile are never replayed, so download
+    // again when the connection returns, when the tab becomes visible again, and every 30 seconds while the match is live.
+    const onConnect = () => load();
+    const onVisible = () => { if (!document.hidden) load(); };
+    socket.on("connect", onConnect);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = setInterval(() => {
+      if (!document.hidden && typeRef.current !== "COMPLETED") load();
+    }, 30000);
     return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      socket.off("connect", onConnect);
       socket.off("match:scoreUpdated", refresh);
       socket.off("match:updated", refresh);
       socket.off("match:completed", refresh);

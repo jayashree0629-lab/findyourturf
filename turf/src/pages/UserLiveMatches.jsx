@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { PlayCircle, CalendarDays, MapPin, Trophy, Radio, ArrowRight, Clock } from "lucide-react";
+import { PlayCircle, CalendarDays, MapPin, Trophy, Radio } from "lucide-react";
 import { socket } from "../services/socket";
 import Navbar from "../components/Navbar";
 import BottomNav from "../components/BottomNav";
@@ -275,7 +275,11 @@ export default function UserLiveMatches() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Downloads can finish out of order when balls come quickly; only the newest request may update the page.
+  const loadSeq = useRef(0);
+
   const loadAll = useCallback(async () => {
+    const mine = ++loadSeq.current;
     try {
       setError("");
       const [live, upcoming, results] = await Promise.all([
@@ -283,11 +287,13 @@ export default function UserLiveMatches() {
         getUpcomingMatches().catch(() => []),
         getMatchResults().catch(() => []),
       ]);
+      if (mine !== loadSeq.current) return;
       setData({ LIVE: live, UPCOMING: upcoming, RESULTS: results });
     } catch (err) {
+      if (mine !== loadSeq.current) return;
       setError(err.message || "Unable to load match scores.");
     } finally {
-      setLoading(false);
+      if (mine === loadSeq.current) setLoading(false);
     }
   }, []);
 
@@ -303,7 +309,17 @@ export default function UserLiveMatches() {
     socket.on("live-score-updated", refresh);
     socket.on("tournament-updated", refresh);
 
+    // Recover after a dropped connection or a sleeping phone (missed events are never replayed): download again when the
+    // connection returns, when the tab is visible again, and every 30 seconds while the page is open.
+    const onVisible = () => { if (!document.hidden) loadAll(); };
+    socket.on("connect", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = setInterval(() => { if (!document.hidden) loadAll(); }, 30000);
+
     return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      socket.off("connect", refresh);
       socket.off("match:scoreUpdated", refresh);
       socket.off("new-live-match", refresh);
       socket.off("match:completed", refresh);

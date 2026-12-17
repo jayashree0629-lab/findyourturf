@@ -1,6 +1,13 @@
-import { QueryClient } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
+import { AppState, Platform } from 'react-native';
 
 import { ApiError } from './http';
+
+// Tell the data layer when the app comes back to the foreground, so that screens which opt in
+// (slots, my bookings) fetch again.
+if (Platform.OS !== 'web') {
+  AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'));
+}
 
 // Rules for every data request in the app:
 // - Data stays "fresh" for 5 minutes, so switching tabs or coming back to a screen does not

@@ -5,15 +5,16 @@ import { ApiError } from '@/services/http';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-// Turns a technical error into a short, friendly message for the user.
-export function describeError(error: unknown): { icon: IconName; title: string; message: string } {
+// Turns a failed LOAD into a short, friendly message. For a failed action use actionMessage instead.
+export function describeError(error: unknown, what = 'Turf'): { icon: IconName; title: string; message: string } {
   const kind = error instanceof ApiError ? error.kind : 'server';
 
-  if (error instanceof ApiError && error.status === 404) {
+  // 404: no such turf. 400: the id itself is malformed (the server now says so instead of crashing).
+  if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
     return {
       icon: 'search-outline',
-      title: 'Turf not found',
-      message: 'This turf may have been removed. Go back and pick another one.',
+      title: `${what} not found`,
+      message: `This ${what.toLowerCase()} may have been removed. Go back and pick another one.`,
     };
   }
 
@@ -37,4 +38,13 @@ export function describeError(error: unknown): { icon: IconName; title: string; 
         message: 'The server had a problem. Please try again in a moment.',
       };
   }
+}
+
+// Why a booking or cancellation failed. The server's own wording is shown when it refused the request.
+export function actionMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return 'Something went wrong. Please try again.';
+  if (error.kind === 'client') return error.message;
+  if (error.kind === 'timeout') return 'The server took too long to answer. Check My bookings before trying again.';
+  if (error.kind === 'network') return "Can't reach the server. Check your internet connection and try again.";
+  return 'The server had a problem. Please try again in a moment.';
 }

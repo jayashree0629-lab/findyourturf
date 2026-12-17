@@ -18,7 +18,9 @@ function normalisePhone(raw) {
 // player requests) expose this instead of the phone so clients can tell
 // "is this me?" without ever learning anyone's number.
 function hashPhone(phone) {
-    const salt = process.env.JWT_SECRET || "turf-hub";
+    // PHONE_HASH_SALT keeps ids stable when JWT_SECRET is changed: set it to the
+    // old JWT_SECRET first. Unset, ids are exactly what they were before.
+    const salt = process.env.PHONE_HASH_SALT || process.env.JWT_SECRET || "turf-hub";
     return crypto.createHash("sha256").update(`${salt}:${phone}`).digest("hex").slice(0, 12);
 }
 

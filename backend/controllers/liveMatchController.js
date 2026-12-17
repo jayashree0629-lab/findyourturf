@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { redactPath } = require("../utils/logRedact");
 const LiveMatch = require("../models/LiveMatch");
 const BallEvent = require("../models/BallEvent");
 const CompletedMatch = require("../models/CompletedMatch");
@@ -54,6 +55,86 @@ function teamNameFor(match, slot) {
 
 function cleanText(value) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+// ---------------------------------------------------------------------------
+// ONE REQUEST AT A TIME PER MATCH
+// Scoring a ball reads the whole match, changes it and writes it back. Two requests for the same match at the same
+// moment (two scorers, a double tap, a retry on a bad connection) would both read the same score and one would
+// overwrite the other. Every request that changes a match therefore waits for the one before it.
+// ---------------------------------------------------------------------------
+const matchQueues = new Map();
+function withMatchLock(key, task) {
+  const previous = matchQueues.get(key) || Promise.resolve();
+  const run = previous.then(task, task);
+  const tail = run.then(() => {}, () => {});
+  matchQueues.set(key, tail);
+  tail.then(() => { if (matchQueues.get(key) === tail) matchQueues.delete(key); });
+  return run;
+}
+function locked(handler) {
+  return (req, res) => withMatchLock(String(req.params.id), () => handler(req, res));
+}
+
+// An unexpected failure is written to the server log (what, which request) so a rare error can be traced. Nothing
+// secret is printed: no addresses, no request body.
+function logLiveError(req, err) {
+  const text = String((err && err.message) || err).replace(/mongodb(\+srv)?:\/\/\S+/gi, "[address hidden]").split("\n")[0].slice(0, 200);
+  console.error(`[live-match] ${req.method} ${redactPath(String(req.originalUrl || req.url || "").split("?")[0])} failed: ${(err && err.name) || "Error"}: ${text}`);
+}
+
+// Wickets that end an innings: the match's own setting (1-10), 10 for older matches.
+function wicketLimit(match) {
+  const n = Number(match && match.maxWickets);
+  return Number.isInteger(n) && n >= 1 && n <= 10 ? n : 10;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const otherSlot = (slot) => (slot === "Team A" ? "Team B" : slot === "Team B" ? "Team A" : null);
+
+// Which side batted FIRST ("Team A" / "Team B"). Never assume it is Team A: the toss decides.
+function firstBattingSlot(match) {
+  const st = match.state || {};
+  if (st.currentInnings === 2) {
+    if (st.bowlingTeamId) return st.bowlingTeamId;
+    if (st.battingTeamId) return otherSlot(st.battingTeamId);
+  } else if (st.battingTeamId) {
+    return st.battingTeamId;
+  }
+  const toss = match.toss || {};
+  if (toss.wonBy && toss.decision) return toss.decision === "BAT" ? toss.wonBy : otherSlot(toss.wonBy);
+  return "Team A";
+}
+
+// The result of a chase (second innings) given the runs/wickets so far. Used when the chase ends by itself and when
+// the match is ended early, so both always agree.
+function chaseOutcome(match, { runs, wickets, chasingSlot, target }) {
+  const chasing = teamNameFor(match, chasingSlot);
+  const defending = teamNameFor(match, otherSlot(chasingSlot));
+  if (runs >= target) {
+    return { winner: chasing, resultText: `${chasing} won by ${plural(Math.max(0, wicketLimit(match) - wickets), "wicket")}` };
+  }
+  if (runs === target - 1) return { winner: "Tie", resultText: "Match Tied" };
+  return { winner: defending, resultText: `${defending} won by ${plural(target - 1 - runs, "run")}` };
+}
+
+const inningsScoreFirstRuns = (match) => match.score?.firstInnings?.runs || 0;
+
+// A result for a match the scorer ends before it finishes by itself. If the chasing side has not faced a ball there is
+// nothing to compare, so the result is "no result" (no winner) instead of guessing.
+function earlyEndOutcome(match) {
+  const first = match.score?.firstInnings || {};
+  const second = match.score?.secondInnings || {};
+  const chasingStarted = match.state?.currentInnings === 2 && ((second.legalBalls || 0) > 0 || (second.runs || 0) > 0 || (second.wickets || 0) > 0);
+  if (!chasingStarted) return { winner: null, resultText: "Match ended - no result" };
+  const chasingSlot = otherSlot(firstBattingSlot(match));
+  return chaseOutcome(match, { runs: second.runs || 0, wickets: second.wickets || 0, chasingSlot, target: (first.runs || 0) + 1 });
+}
+
+// Name of a player of this match from any id stored on a ball (for the archive's ball history).
+function playerNameAnywhere(match, id) {
+  if (!id) return "";
+  return rosterPlayerName(match, "Team A", id, "") || rosterPlayerName(match, "Team B", id, "") || "";
 }
 
 // ---------------------------------------------------------------------------
@@ -145,6 +226,9 @@ function ensureBowler(inningsScore, match, bowlingSlot, playerId) {
   }
   return row;
 }
+
+// The dismissal types the scoring pad offers (and the ball record accepts).
+const DISMISSAL_TYPES = ["Bowled", "Caught", "LBW", "Run Out", "Stumped", "Hit Wicket", "Retired", "Other"];
 
 // Dismissals credited to the bowler in the bowling figures.
 function bowlerCreditedWicket(type) {
@@ -290,8 +374,6 @@ function buildOverSummaries(match, ballEvents = []) {
 // Closes the innings that just ended (all out / overs done / ended by the
 // scorer): innings 1 -> innings break with a target, innings 2 -> result.
 function applyInningsEnd(match, inningsScore) {
-  const nameFor = (slot) => teamNameFor(match, slot);
-
   if (match.state.currentInnings === 1) {
     match.state.status = "INNINGS_BREAK";
     match.state.currentInnings = 2;
@@ -311,16 +393,14 @@ function applyInningsEnd(match, inningsScore) {
   }
 
   match.state.status = "COMPLETED";
-  if (inningsScore.runs >= match.target) {
-    match.winner = nameFor(match.state.battingTeamId);
-    match.resultText = `${match.winner} won by ${Math.max(0, 10 - inningsScore.wickets)} wickets`;
-  } else if (inningsScore.runs === match.target - 1) {
-    match.winner = "Tie";
-    match.resultText = "Match Tied";
-  } else {
-    match.winner = nameFor(match.state.bowlingTeamId);
-    match.resultText = `${match.winner} won by ${match.target - 1 - inningsScore.runs} runs`;
-  }
+  const outcome = chaseOutcome(match, {
+    runs: inningsScore.runs,
+    wickets: inningsScore.wickets,
+    chasingSlot: match.state.battingTeamId || otherSlot(firstBattingSlot(match)),
+    target: match.target || (inningsScoreFirstRuns(match) + 1),
+  });
+  match.winner = outcome.winner;
+  match.resultText = outcome.resultText;
 }
 
 // When a match finishes, archive it so it shows on the user "Result" tab and
@@ -340,10 +420,8 @@ async function archiveIfCompleted(req, match) {
 
 async function archiveCompletedMatch(match) {
   const ballEvents = await BallEvent.find({ matchId: match._id }).sort({ sequenceNumber: 1 });
-  const firstBattingTeam = match.state?.currentInnings === 2
-    ? match.state?.bowlingTeamId
-    : match.state?.battingTeamId;
-  const secondBattingTeam = firstBattingTeam === "Team A" ? "Team B" : "Team A";
+  const firstBattingTeam = firstBattingSlot(match);
+  const secondBattingTeam = otherSlot(firstBattingTeam);
   const scorecards = {
     firstInnings: snapshotInnings(teamNameFor(match, firstBattingTeam), match.score.firstInnings),
     secondInnings: snapshotInnings(teamNameFor(match, secondBattingTeam), match.score.secondInnings),
@@ -353,8 +431,9 @@ async function archiveCompletedMatch(match) {
     innings: ball.innings,
     overNumber: ball.overNumber,
     ballNumber: ball.ballNumber,
-    strikerName: ball.strikerId || "",
-    bowlerName: ball.bowlerId || "",
+    // Names, not internal ids (older archives stored the ids; those are left as they are).
+    strikerName: playerNameAnywhere(match, ball.strikerId) || ball.strikerId || "",
+    bowlerName: playerNameAnywhere(match, ball.bowlerId) || ball.bowlerId || "",
     summary: ball.isWicket
       ? "W"
       : ball.extras?.type
@@ -391,6 +470,9 @@ async function archiveCompletedMatch(match) {
   );
 }
 
+// Ball records sent to screens leave out the "match before this ball" copies kept for undo (about 2 KB per ball).
+const BALL_PUBLIC_FIELDS = "-previousState -previousScore -previousTarget -previousWinner -previousResultText";
+
 // --- ADMIN CONTROLLERS ---
 
 exports.createMatch = async (req, res) => {
@@ -403,7 +485,8 @@ exports.createMatch = async (req, res) => {
       venue,
       scheduledAt,
       teamA,
-      teamB
+      teamB,
+      maxWickets
     } = req.body;
 
     const normalizedMatchName = cleanText(matchName);
@@ -444,6 +527,10 @@ exports.createMatch = async (req, res) => {
     if (normalizedTournamentId && !mongoose.Types.ObjectId.isValid(normalizedTournamentId)) {
       return res.status(400).json({ success: false, message: "The selected tournament is invalid." });
     }
+    const hasWicketLimit = maxWickets !== undefined && maxWickets !== null && maxWickets !== "";
+    if (hasWicketLimit && (!Number.isInteger(Number(maxWickets)) || Number(maxWickets) < 1 || Number(maxWickets) > 10)) {
+      return res.status(400).json({ success: false, message: "Wickets per innings must be a whole number from 1 to 10." });
+    }
 
     const match = new LiveMatch({
       ...(normalizedTournamentId ? { tournamentId: normalizedTournamentId } : {}),
@@ -454,6 +541,7 @@ exports.createMatch = async (req, res) => {
       scheduledAt: parsedScheduledAt,
       teamA: normalizedTeamA,
       teamB: normalizedTeamB,
+      ...(hasWicketLimit ? { maxWickets: Number(maxWickets) } : {}),
       startedAt: null,
       state: {
         status: "UPCOMING",
@@ -482,6 +570,7 @@ exports.getAdminMatches = async (req, res) => {
     const completed = await CompletedMatch.find().sort({ completedAt: -1 });
     res.json({ success: true, active, completed });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -490,7 +579,7 @@ exports.getMatchDetails = async (req, res) => {
   try {
     const match = await LiveMatch.findById(req.params.id);
     if (match) {
-      const ballEvents = await BallEvent.find({ matchId: match._id }).sort({ sequenceNumber: 1 });
+      const ballEvents = await BallEvent.find({ matchId: match._id }).select(BALL_PUBLIC_FIELDS).sort({ sequenceNumber: 1 });
       return res.json({ success: true, type: "LIVE", match, ballEvents, overs: buildOverSummaries(match, ballEvents) });
     }
 
@@ -509,11 +598,12 @@ exports.getMatchDetails = async (req, res) => {
 
     res.status(404).json({ success: false, error: "Match not found" });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
 
-exports.updateMatchState = async (req, res) => {
+exports.updateMatchState = locked(async (req, res) => {
   try {
     const match = await LiveMatch.findById(req.params.id);
     if (!match) return res.status(404).json({ success: false, error: "Match not found" });
@@ -528,7 +618,16 @@ exports.updateMatchState = async (req, res) => {
     if (toss && (!['Team A', 'Team B'].includes(toss.wonBy) || !['BAT', 'BOWL'].includes(toss.decision))) {
       return res.status(400).json({ success: false, error: "A valid toss winner and decision are required" });
     }
+    if (state?.currentInnings !== undefined && ![1, 2].includes(state.currentInnings)) {
+      return res.status(400).json({ success: false, error: "The innings must be 1 or 2" });
+    }
     if (toss) match.toss = toss;
+    // Setting the toss without saying who bats: the toss decides (a client that sends the batting side is unchanged).
+    if (toss && !match.state.battingTeamId && !(state && state.battingTeamId)) {
+      const batting = toss.decision === "BAT" ? toss.wonBy : otherSlot(toss.wonBy);
+      match.state.battingTeamId = batting;
+      match.state.bowlingTeamId = otherSlot(batting);
+    }
     if (state) {
       if (state.battingTeamId && !["Team A", "Team B"].includes(state.battingTeamId)) {
         return res.status(400).json({ success: false, error: "Invalid batting team" });
@@ -637,11 +736,12 @@ exports.updateMatchState = async (req, res) => {
     
     res.json({ success: true, match });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
-};
+});
 
-exports.scoreBall = async (req, res) => {
+exports.scoreBall = locked(async (req, res) => {
   try {
     const match = await LiveMatch.findById(req.params.id);
     if (!match) return res.status(404).json({ success: false, error: "Match not found" });
@@ -653,9 +753,13 @@ exports.scoreBall = async (req, res) => {
     const { runs = 0, isBoundary = false, extras = null, isWicket = false, wicketDetails, strikerId, nonStrikerId, bowlerId } = req.body;
     const boundary = isBoundary === true;
     const wicketTaken = isWicket === true;
+    const hasExtras = extras !== null && extras !== undefined;
+    if (hasExtras && (typeof extras !== "object" || Array.isArray(extras) || !extras.type)) {
+      return res.status(400).json({ success: false, error: "Invalid extra type" });
+    }
     const batRuns = Number(runs);
-    const extraRuns = extras ? Number(extras.runs) : 0;
-    const extraType = extras?.type || null;
+    const extraType = hasExtras ? extras.type : null;
+    const extraRuns = hasExtras ? Number(extras.runs) : 0;
     if (!Number.isInteger(batRuns) || batRuns < 0 || batRuns > 6) {
       return res.status(400).json({ success: false, error: "Runs must be a whole number from 0 to 6" });
     }
@@ -667,6 +771,25 @@ exports.scoreBall = async (req, res) => {
     }
     if (boundary && ![4, 6].includes(batRuns)) {
       return res.status(400).json({ success: false, error: "A boundary must be 4 or 6 runs" });
+    }
+    // Runs cannot come off the bat on a wide, a bye or a leg bye.
+    if (["WD", "B", "LB"].includes(extraType) && batRuns > 0) {
+      return res.status(400).json({ success: false, error: "Runs off the bat cannot be scored on a wide, bye or leg bye" });
+    }
+    if (wicketTaken) {
+      const dismissal = (wicketDetails && wicketDetails.type) || "Other";
+      if (!DISMISSAL_TYPES.includes(dismissal)) {
+        return res.status(400).json({ success: false, error: "Invalid dismissal type" });
+      }
+      if (extraType === "NB" && !["Run Out", "Retired", "Other"].includes(dismissal)) {
+        return res.status(400).json({ success: false, error: "Only a run out is possible on a no-ball" });
+      }
+      if (extraType === "WD" && !["Stumped", "Run Out", "Hit Wicket", "Retired", "Other"].includes(dismissal)) {
+        return res.status(400).json({ success: false, error: "That dismissal is not possible on a wide" });
+      }
+      if (dismissal !== "Run Out" && batRuns > 0) {
+        return res.status(400).json({ success: false, error: "Runs can only be scored on a run out" });
+      }
     }
     const currentInningsIndex = match.state.currentInnings === 1 ? "firstInnings" : "secondInnings";
     const inningsScore = match.score[currentInningsIndex];
@@ -813,7 +936,8 @@ exports.scoreBall = async (req, res) => {
 
     // --- Strike rotation ---------------------------------------------------
     // Rotate on odd runs off the bat AND on odd bye / leg-bye runs.
-    const runsForRotation = batRuns + (["B", "LB"].includes(extraType) ? extraRuns : 0);
+    // (On a wide the first run is the penalty; only the extra runs actually run change the strike.)
+    const runsForRotation = batRuns + (["B", "LB"].includes(extraType) ? extraRuns : 0) + (extraType === "WD" ? Math.max(0, extraRuns - 1) : 0);
     let shouldRotate = false;
     if (runsForRotation % 2 !== 0) shouldRotate = !shouldRotate;
 
@@ -846,8 +970,10 @@ exports.scoreBall = async (req, res) => {
 
     if (!Array.isArray(match.state.thisOver)) match.state.thisOver = [];
     // Start a fresh strip once the previous over was fully bowled.
+    // (Only when that over really had its 6 legal balls: a wide or no-ball bowled first in an over must stay in the strip.)
     const legalBefore = inningsScore.legalBalls - (ballEvent.isLegalDelivery ? 1 : 0);
-    if (legalBefore > 0 && legalBefore % 6 === 0) match.state.thisOver = [];
+    const legalInStrip = match.state.thisOver.filter((sym) => !/^(Wd|Nb)/.test(sym)).length;
+    if (legalBefore > 0 && legalBefore % 6 === 0 && legalInStrip >= 6) match.state.thisOver = [];
     match.state.thisOver.push(ballSymbol);
     match.state.lastBallText = ballSymbol;
 
@@ -857,19 +983,22 @@ exports.scoreBall = async (req, res) => {
       match.state.awaitingNewBowler = true;
     }
 
-    // Resolve "Team A"/"Team B" slots to actual team names for results.
-    const nameFor = (slot) => teamNameFor(match, slot);
-
-    // Check if innings over
-    if (inningsScore.wickets >= 10 || inningsScore.legalBalls >= (match.overs * 6)) {
+    // Check if innings over (all out, or the overs are used up)
+    if (inningsScore.wickets >= wicketLimit(match) || inningsScore.legalBalls >= (match.overs * 6)) {
       applyInningsEnd(match, inningsScore);
     }
 
-    // Check if target chased
-    if (match.state.currentInnings === 2 && match.target && inningsScore.runs >= match.target) {
-        match.state.status = "COMPLETED";
-        match.winner = nameFor(match.state.battingTeamId);
-        match.resultText = `${match.winner} won by ${10 - inningsScore.wickets} wickets`;
+    // Check if target chased (the side batting second has passed the target)
+    if (currentInningsIndex === "secondInnings" && match.state.status !== "COMPLETED" && match.target && inningsScore.runs >= match.target) {
+      match.state.status = "COMPLETED";
+      const outcome = chaseOutcome(match, {
+        runs: inningsScore.runs,
+        wickets: inningsScore.wickets,
+        chasingSlot: match.state.battingTeamId,
+        target: match.target,
+      });
+      match.winner = outcome.winner;
+      match.resultText = outcome.resultText;
     }
 
     if (match.state.status === "COMPLETED") {
@@ -877,23 +1006,30 @@ exports.scoreBall = async (req, res) => {
       match.state.awaitingNewBowler = false;
     }
 
-    await archiveIfCompleted(req, match);
-
     // `state` is an inline nested object; array mutations inside it (thisOver)
     // are not auto-tracked by Mongoose, so flag it explicitly.
     match.markModified("state");
     match.markModified("score");
-    await match.save();
+    try {
+      await match.save();
+    } catch (saveErr) {
+      // The match could not be saved, so the ball record written above must not stay behind (it would make the next
+      // Undo remove the wrong delivery).
+      await BallEvent.deleteOne({ _id: ballEvent._id }).catch(() => {});
+      throw saveErr;
+    }
+    await archiveIfCompleted(req, match);
     emitToRoom(req, match._id, "match:scoreUpdated", match);
     emitToRoom(req, "global", "match:scoreUpdated", match);
 
     res.json({ success: true, match, ballEvent });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
-};
+});
 
-exports.undoLastBall = async (req, res) => {
+exports.undoLastBall = locked(async (req, res) => {
   try {
     const match = await LiveMatch.findById(req.params.id);
     if (!match) return res.status(404).json({ success: false, error: "Match not found" });
@@ -928,14 +1064,15 @@ exports.undoLastBall = async (req, res) => {
 
     res.json({ success: true, match });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
-};
+});
 
 // End the current innings early (all the team's batters are done, time is up,
 // or the batting side declared). Innings 1 -> innings break with a target;
 // innings 2 -> the match result is worked out and the match is archived.
-exports.endInnings = async (req, res) => {
+exports.endInnings = locked(async (req, res) => {
   try {
     const match = await LiveMatch.findById(req.params.id);
     if (!match) return res.status(404).json({ success: false, error: "Match not found" });
@@ -959,11 +1096,12 @@ exports.endInnings = async (req, res) => {
 
     res.json({ success: true, match });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
-};
+});
 
-exports.completeMatch = async (req, res) => {
+exports.completeMatch = locked(async (req, res) => {
   try {
     const match = await LiveMatch.findById(req.params.id);
     if (!match) return res.status(404).json({ success: false, error: "Match not found" });
@@ -972,24 +1110,12 @@ exports.completeMatch = async (req, res) => {
 
     // If the match is ended before a natural finish, derive a result from
     // whatever score we have so the "Result" tab still shows something useful.
+    // Judged on who actually batted first (the toss decides), not on "Team A". If the side batting second has not faced a
+    // ball there is nothing to compare, so the result is "no result" instead of a guessed winner.
     let winner = match.winner;
     let resultText = match.resultText;
     if (!resultText) {
-      const a = match.score?.firstInnings?.runs || 0;
-      const b = match.score?.secondInnings?.runs || 0;
-      const teamAName = match.teamA?.name || match.teamA?.shortName || "Team A";
-      const teamBName = match.teamB?.name || match.teamB?.shortName || "Team B";
-      if (b === 0 && a === 0) {
-        resultText = "Match ended - no result";
-      } else if (a === b) {
-        winner = "Tie";
-        resultText = "Match tied";
-      } else {
-        // firstInnings is the team that batted first; without richer state we
-        // attribute the higher total to the batting-first side.
-        winner = a > b ? teamAName : teamBName;
-        resultText = `${winner} won`;
-      }
+      ({ winner, resultText } = earlyEndOutcome(match));
     }
 
     match.winner = winner;
@@ -1004,9 +1130,10 @@ exports.completeMatch = async (req, res) => {
 
     res.json({ success: true, match: completedMatch });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
-};
+});
 
 // ---------------------------------------------------------------------------
 // EDIT MATCH — PUT /api/live-matches/:id
@@ -1015,7 +1142,7 @@ exports.completeMatch = async (req, res) => {
 // innings, ball events or player state. Both docs are kept in sync when a
 // naturally-completed match still has a LiveMatch alongside its archive.
 // ---------------------------------------------------------------------------
-exports.updateMatch = async (req, res) => {
+exports.updateMatch = locked(async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -1134,7 +1261,7 @@ exports.updateMatch = async (req, res) => {
       error: err.message,
     });
   }
-};
+});
 
 // ---------------------------------------------------------------------------
 // DELETE MATCH — DELETE /api/live-matches/:id
@@ -1144,7 +1271,7 @@ exports.updateMatch = async (req, res) => {
 // are NOT touched — LiveMatch/CompletedMatch only carry an optional
 // tournamentId reference and own no data on those collections.
 // ---------------------------------------------------------------------------
-exports.deleteMatch = async (req, res) => {
+exports.deleteMatch = locked(async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -1175,9 +1302,10 @@ exports.deleteMatch = async (req, res) => {
     emitToRoom(req, "global", "match:deleted", payload);
     res.json({ success: true, deleted: payload });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
-};
+});
 
 
 // --- PUBLIC / USER CONTROLLERS ---
@@ -1187,6 +1315,7 @@ exports.getLiveMatches = async (req, res) => {
     const matches = await LiveMatch.find({ "state.status": { $in: ["LIVE", "INNINGS_BREAK"] } });
     res.json({ success: true, matches });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -1196,6 +1325,7 @@ exports.getUpcomingMatches = async (req, res) => {
     const matches = await LiveMatch.find({ "state.status": "UPCOMING" });
     res.json({ success: true, matches });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -1205,6 +1335,7 @@ exports.getCompletedMatches = async (req, res) => {
     const matches = await CompletedMatch.find().sort({ completedAt: -1 });
     res.json({ success: true, matches });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -1221,7 +1352,7 @@ exports.getMatchScorecard = async (req, res) => {
     }
 
     if (activeMatch) {
-      const ballEvents = await BallEvent.find({ matchId: activeMatch._id }).sort({ sequenceNumber: 1 });
+      const ballEvents = await BallEvent.find({ matchId: activeMatch._id }).select(BALL_PUBLIC_FIELDS).sort({ sequenceNumber: 1 });
       return res.json({
         success: true,
         type: "LIVE",
@@ -1238,6 +1369,7 @@ exports.getMatchScorecard = async (req, res) => {
     
     res.status(404).json({ success: false, error: "Match not found" });
   } catch (err) {
+    logLiveError(req, err);
     res.status(500).json({ success: false, error: err.message });
   }
 };

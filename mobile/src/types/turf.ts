@@ -12,6 +12,10 @@ export type Turf = {
   tags: string[]; // up to 3 small labels, for example "Floodlights"
   image: string; // always a usable image URL
   hasOwnPhoto: boolean; // false when the image is a stock sports photo, not this turf's own
+  openingTime: string | null; // "06:00"; null = not confirmed
+  closingTime: string | null; // "23:59"
+  slotMinutes: number | null;
+  bookable: boolean; // false when the admin has switched the turf off
 };
 
 export type Equipment = { name: string; rentalCharge: number };
@@ -23,15 +27,11 @@ export type TurfDetail = Turf & {
   description: string;
   facilities: string[];
   equipment: Equipment[];
-  openingTime: string | null; // "06:00"
-  closingTime: string | null; // "23:59"
-  slotMinutes: number | null;
   roof: 'Open air' | 'Partial roof' | 'Roofed' | null; // null = not verified
   floodlightCharge: number | null; // extra ₹ per hour; null = none listed
   contactNumber: string;
   latitude: number | null;
   longitude: number | null;
   gallery: string[]; // photos for the pager (at least one)
-  bookable: boolean; // false when the admin has switched the turf off
   isComplete: boolean; // false while we only have the short list version
 };

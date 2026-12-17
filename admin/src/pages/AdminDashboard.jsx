@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../components/layout/AdminLayout";
-import StatCard from "../components/common/StatCard";
 import Badge from "../components/common/Badge";
 import EmptyState from "../components/common/EmptyState";
-import { SkeletonCard, SkeletonTable } from "../components/common/Skeleton";
+import { SkeletonCard } from "../components/common/Skeleton";
 import Modal from "../components/common/Modal";
 import LiveMatches from "./LiveMatches";
 import TurfManagement from "./TurfManagement";
@@ -16,6 +15,9 @@ import EnquiriesManagement from "./EnquiriesManagement";
 import CommunityManagement from "./CommunityManagement";
 import DashboardOverview from "../components/common/DashboardOverview";
 import OwnerAlerts from "./OwnerAlerts";
+import ExtraTabs from "../components/admin/ExtraTabs";
+import { EXTRA_TITLES, EXTRA_TABS } from "../components/admin/navigation";
+import { useAdminSession } from "../services/adminSession";
 import {
   IconCalendar,
   IconTrophy,
@@ -29,15 +31,9 @@ import {
   IconAlertCircle,
   IconMapPin,
   IconClock,
-  IconCricket,
-  IconFootball,
   IconSparkles,
   IconMedal,
   IconCrown,
-  IconRefresh,
-  IconArrowLeft,
-  IconEye,
-  IconShield,
 } from "../components/common/Icons";
 import {
   getEvents,
@@ -63,6 +59,7 @@ import {
 } from "../services/api";
 import { socket } from "../services/socket";
 import SmartImage from "../components/common/SmartImage";
+import ConnectionStatus from "../components/admin/ConnectionStatus";
 import { getAdmin } from "../services/auth";
 
 const ROUNDS = ["Round 1", "Round 2", "Semi Final", "Final"];
@@ -103,6 +100,17 @@ export default function AdminDashboard() {
 
   // Active Tab navigation
   const [activeTab, setActiveTab] = useState("overview");
+  const { can } = useAdminSession();
+
+  // Jumps from notifications and table links (adminNavigate in components/admin/navigation.js).
+  useEffect(() => {
+    const go = (e) => {
+      const tab = e.detail && e.detail.tab;
+      if (tab) setActiveTab(tab);
+    };
+    window.addEventListener("admin-navigate", go);
+    return () => window.removeEventListener("admin-navigate", go);
+  }, []);
 
   // Global search & filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -353,8 +361,20 @@ export default function AdminDashboard() {
 
     try {
       setActionLoading(true);
-      await deleteEvent(event._id);
-      notifySuccess(`Event "${event.eventName}" deleted.`);
+      let result;
+      try {
+        result = await deleteEvent(event._id);
+      } catch (err) {
+        // The server never deletes teams that registered: it asks first, then archives the event and keeps them.
+        if (err.data && err.data.code === "EVENT_HAS_REGISTRATIONS") {
+          const live = (err.data.registrations && err.data.registrations.live) || 0;
+          if (!window.confirm(`"${event.eventName}" has ${live} active registration(s). It will be archived (hidden from players) and the registrations are kept. Continue?`)) return;
+          result = await deleteEvent(event._id, { archive: true });
+        } else {
+          throw err;
+        }
+      }
+      notifySuccess(result && result.archived ? `Event "${event.eventName}" archived. Its registrations were kept.` : `Event "${event.eventName}" deleted.`);
       if (selectedEventId === event._id) {
         setSelectedEventId("");
         setTournament({ teams: [], matches: [] });
@@ -684,7 +704,9 @@ export default function AdminDashboard() {
       activeTab={activeTab}
       setActiveTab={setActiveTab}
       title={
-        activeTab === "overview"
+        EXTRA_TITLES[activeTab]
+          ? EXTRA_TITLES[activeTab]
+          : activeTab === "overview"
           ? "Dashboard Overview"
           : activeTab === "events"
           ? "Events Management"
@@ -790,6 +812,7 @@ export default function AdminDashboard() {
       {activeTab === "coupons" && <CouponsManagement />}
       {activeTab === "enquiries" && <EnquiriesManagement />}
       {activeTab === "community" && <CommunityManagement />}
+      {EXTRA_TABS.includes(activeTab) && <ExtraTabs activeTab={activeTab} />}
 
       {/* -------------------------------------------------------------------
           TAB 3: EVENTS MANAGEMENT
@@ -802,10 +825,12 @@ export default function AdminDashboard() {
               <h2>Events</h2>
               <p>{filteredEvents.length} {filteredEvents.length === 1 ? "event" : "events"} in view</p>
             </div>
+            {can("events.manage") && (
             <button className="btn btn-primary" onClick={openCreateEventModal}>
               <IconPlus size={16} />
               <span>+ Create Event</span>
             </button>
+            )}
           </div>
 
           {/* Filter Pills Bar */}
@@ -909,6 +934,7 @@ export default function AdminDashboard() {
                       </button>
 
                       <div className="event-card-actions-subrow">
+                        {can("events.manage") && (
                         <button
                           className="btn btn-secondary btn-sm"
                           onClick={() => openEditEventModal(ev)}
@@ -916,7 +942,9 @@ export default function AdminDashboard() {
                           <IconEdit size={14} />
                           <span>Edit</span>
                         </button>
+                        )}
 
+                        {can("events.delete") && (
                         <button
                           className="btn btn-outline-danger btn-sm"
                           onClick={() => handleDeleteEvent(ev)}
@@ -924,6 +952,7 @@ export default function AdminDashboard() {
                           <IconTrash size={14} />
                           <span>Delete</span>
                         </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1345,16 +1374,7 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "0.88rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: "8px", borderBottom: "1px solid var(--border-subtle)" }}>
-                <span style={{ color: "var(--text-muted)" }}>Socket.IO Service:</span>
-                <span className="badge badge-live">Active & Connected</span>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "var(--text-muted)" }}>Platform Version:</span>
-                <strong>v2.4 SaaS Production</strong>
-              </div>
-            </div>
+            <ConnectionStatus />
           </div>
         </div>
       )}
